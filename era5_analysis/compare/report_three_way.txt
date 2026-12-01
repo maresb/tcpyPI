@@ -1,0 +1,55 @@
+columns 569478, SST>5C 476102, TC-relevant (SST>=26C, sp>=1000hPa) 184856
+
+=== pi(), outflow_source=cape_star
+  flags                  v1.5.0         PR5       PR5+6
+  IFL=1  all            476098      476101      476102
+  IFL=1  TC             184853      184856      184856
+  IFL=2  all                 4           1           0
+  IFL=2  TC                  3           0           0
+  IFL=4  all                 0           0           0
+  IFL=4  TC                  0           0           0
+  v1.5.0 -> PR5: flag transitions: 2->1: 3 (TC 3)
+     all n=476098 VMAX: identical  77.7% mean +0.064 |d|>0.5  2.46% >1  1.61% >5  0.65% range [-5.59,+18.90] | PMIN mean +0.014 range [-4.96,+7.57] | |dTO|>1K 12728 |dOTL|>50hPa 12583 | TO nan->fin 0 fin->nan 2778
+     TC  n=184853 VMAX: identical  68.7% mean -0.019 |d|>0.5  0.95% >1  0.08% >5  0.00% range [-1.83,+0.36] | PMIN mean +0.063 range [-0.87,+7.57] | |dTO|>1K 2 |dOTL|>50hPa 1 | TO nan->fin 0 fin->nan 0
+  PR5 -> PR5+6: flag transitions: 2->1: 1 (TC 0)
+     all n=476101 VMAX: identical  37.8% mean +0.048 |d|>0.5  0.45% >1  0.25% >5  0.00% range [-3.77,+4.23] | PMIN mean -0.149 range [-2.69,+0.53] | |dTO|>1K 23 |dOTL|>50hPa 17 | TO nan->fin 3012 fin->nan 45
+     TC  n=184856 VMAX: identical   0.0% mean +0.065 |d|>0.5  0.00% >1  0.00% >5  0.00% range [-0.33,+0.52] | PMIN mean -0.319 range [-1.32,+0.42] | |dTO|>1K 1 |dOTL|>50hPa 0 | TO nan->fin 0 fin->nan 0
+  v1.5.0 -> PR5+6: flag transitions: 2->1: 4 (TC 3)
+     all n=476098 VMAX: identical  33.0% mean +0.112 |d|>0.5  2.76% >1  1.84% >5  0.65% range [-5.59,+18.90] | PMIN mean -0.136 range [-4.96,+7.70] | |dTO|>1K 13116 |dOTL|>50hPa 12964 | TO nan->fin 2630 fin->nan 2441
+     TC  n=184853 VMAX: identical   0.0% mean +0.046 |d|>0.5  0.64% >1  0.05% >5  0.00% range [-1.78,+0.52] | PMIN mean -0.256 range [-1.32,+7.70] | |dTO|>1K 3 |dOTL|>50hPa 1 | TO nan->fin 0 fin->nan 0
+
+=== pi(), outflow_source=cape_env
+  flags                  v1.5.0         PR5       PR5+6
+  IFL=1  all            450745      437958      475888
+  IFL=1  TC             184227      183616      184742
+  IFL=2  all                 3           3           0
+  IFL=2  TC                  0           0           0
+  IFL=4  all             25354       38141         214
+  IFL=4  TC                629        1240         114
+  v1.5.0 -> PR5: flag transitions: 1->4: 12795 (TC 611), 4->1: 8 (TC 0)
+     all n=437950 VMAX: identical  77.3% mean -0.130 |d|>0.5  6.90% >1  5.64% >5  2.33% range [-25.58,+18.91] | PMIN mean +0.343 range [-4.97,+79.25] | |dTO|>1K 34136 |dOTL|>50hPa 32132 | TO nan->fin 1 fin->nan 1862
+     TC  n=183616 VMAX: identical  68.0% mean -0.389 |d|>0.5  6.97% >1  6.64% >5  3.31% range [-25.58,+0.72] | PMIN mean +0.722 range [-1.04,+79.25] | |dTO|>1K 13172 |dOTL|>50hPa 12897 | TO nan->fin 0 fin->nan 0
+  PR5 -> PR5+6: flag transitions: 1->4: 2 (TC 0), 2->1: 3 (TC 0), 4->1: 37929 (TC 1126)
+     all n=437956 VMAX: identical  46.2% mean +0.047 |d|>0.5  0.56% >1  0.33% >5  0.02% range [-12.65,+17.06] | PMIN mean -0.149 range [-44.88,+20.51] | |dTO|>1K 853 |dOTL|>50hPa 467 | TO nan->fin 21241 fin->nan 0
+     TC  n=183616 VMAX: identical   0.6% mean +0.073 |d|>0.5  0.17% >1  0.14% >5  0.05% range [-12.65,+17.06] | PMIN mean -0.317 range [-44.88,+20.51] | |dTO|>1K 509 |dOTL|>50hPa 256 | TO nan->fin 0 fin->nan 0
+  v1.5.0 -> PR5+6: flag transitions: 1->4: 109 (TC 66), 2->1: 3 (TC 0), 4->1: 25249 (TC 581)
+     all n=450636 VMAX: identical  39.0% mean -0.091 |d|>0.5  8.15% >1  6.38% >5  2.36% range [-25.55,+18.91] | PMIN mean +0.208 range [-18.70,+79.18] | |dTO|>1K 47862 |dOTL|>50hPa 45067 | TO nan->fin 20196 fin->nan 1
+     TC  n=184161 VMAX: identical   0.5% mean -0.327 |d|>0.5  7.15% >1  6.77% >5  3.31% range [-25.55,+6.99] | PMIN mean +0.420 range [-18.70,+79.18] | |dTO|>1K 13712 |dOTL|>50hPa 13306 | TO nan->fin 0 fin->nan 0
+
+=== cape() for fixed parcels (CAPED J/kg)
+  v1.5.0 -> PR5
+     env @P[0]      identical  80.49% | IFLAG 1->4  43062 4->1      0 | dCAPE mean    +1.22 median   +0.00 min    +0.00 max  +357.68 | |d|>1  5.26% >100  0.13%
+     CAPE* @1000    identical  96.83% | IFLAG 1->4   5104 4->1      0 | dCAPE mean    +1.86 median   +0.00 min    +0.00 max  +593.09 | |d|>1  2.19% >100  0.74%
+     CAPE* @987.5   identical  97.45% | IFLAG 1->4   3478 4->1      0 | dCAPE mean    +1.53 median   +0.00 min    +0.00 max  +557.37 | |d|>1  1.87% >100  0.60%
+     CAPE* @962.5   identical  98.25% | IFLAG 1->4   1910 4->1      0 | dCAPE mean    +0.98 median   +0.00 min    +0.00 max  +492.05 | |d|>1  1.36% >100  0.37%
+     CAPE_M @1000   identical  84.43% | IFLAG 1->4  26207 4->1      0 | dCAPE mean    +1.50 median   +0.00 min    +0.00 max  +311.71 | |d|>1  6.69% >100  0.18%
+     CAPE_M @987.5  identical  91.71% | IFLAG 1->4   5954 4->1      0 | dCAPE mean    +2.48 median   +0.00 min    +0.00 max  +307.95 | |d|>1  6.88% >100  0.39%
+     CAPE_M @962.5  identical  94.80% | IFLAG 1->4   2818 4->1      0 | dCAPE mean    +2.48 median   +0.00 min    +0.00 max  +437.74 | |d|>1  4.55% >100  0.75%
+  PR5 -> PR5+6
+     env @P[0]      identical 100.00% | IFLAG 1->4      0 4->1      0 | dCAPE mean    +0.00 median   +0.00 min    +0.00 max    +0.00 | |d|>1  0.00% >100  0.00%
+     CAPE* @1000    identical  99.26% | IFLAG 1->4      0 4->1   4215 | dCAPE mean    +0.01 median   +0.00 min    +0.00 max   +43.07 | |d|>1  0.35% >100  0.00%
+     CAPE* @987.5   identical   6.46% | IFLAG 1->4    186 4->1   8211 | dCAPE mean    +8.70 median   +8.58 min   -23.83 max   +76.53 | |d|>1 90.80% >100  0.00%
+     CAPE* @962.5   identical   4.14% | IFLAG 1->4     55 4->1  11038 | dCAPE mean   +12.24 median  +12.72 min   -24.20 max   +83.16 | |d|>1 94.49% >100  0.00%
+     CAPE_M @1000   identical  84.87% | IFLAG 1->4      0 4->1  85989 | dCAPE mean    +0.00 median   +0.00 min    +0.00 max    +0.23 | |d|>1  0.00% >100  0.00%
+     CAPE_M @987.5  identical   2.90% | IFLAG 1->4      1 4->1  66185 | dCAPE mean    +1.93 median   +2.04 min    -4.27 max   +44.06 | |d|>1 92.88% >100  0.00%
+     CAPE_M @962.5  identical   3.37% | IFLAG 1->4      6 4->1  37708 | dCAPE mean    +5.46 median   +5.85 min   -12.56 max   +43.61 | |d|>1 95.11% >100  0.00%
