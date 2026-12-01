@@ -102,6 +102,127 @@ out = pi_log_decomposition(SSTC, MSL, P, TC, R, CKCD=0.9)  # SSTC/TC in Celsius
 lnpi, lneff, lndiseq, lnCKCD = log_decompose_pi(out["vmax"], SSTC, out["t0"], CKCD=0.9, sst_units="C")
 ```
 
+### Ventilation Index (Tang & Emanuel 2012)
+
+tcpyPI includes an implementation of the Tang & Emanuel (2012) ventilation index:
+
+Equations (TE12):
+
+$$\Lambda = \left(\frac{V_{\mathrm{shear}}}{V_{PI}}\right)\,\chi_m$$
+
+$$\chi_m = \frac{s_m^* - s_m}{s_{SST}^* - s_b}$$
+
+where $V_{\mathrm{shear}}$ is the 850–200 hPa shear magnitude (m/s), $V_{PI}$ is potential intensity (m/s),
+and $s_m^{\ast}, s_m, s_{SST}^{\ast}, s_b$ are moist entropies (e.g., $J\,kg^{-1}\,K^{-1}$) defined in TE12.
+
+```python
+import tcpyPI
+
+# χm from a thermodynamic profile (TE12 Eq. 2)
+chi_m = tcpyPI.entropy_deficit_te12_from_profile(
+    P, TC, R, T_units="C", q_units="g/kg",
+    SST=SSTC, SST_units="C", psfc_hpa=MSL,
+    T2m=TC[0], q2m=R[0],
+    entropy_method="emanuel94",                # or "bryan2008" (TE12-consistent)
+    s_m_star_source="env_T_at_pmid",           # or "moist_adiabat_from_sst"
+    sb_source="t2m",                           # or "layer_1000_900", "lowest_level"
+    p_mid_hpa=600.0,
+)
+
+# Λ from shear and PI (TE12 Eq. 1)
+Lambda = tcpyPI.ventilation_index(u_shear, VMAX, chi_m, formulation="te12")
+```
+
+Key options:
+- `entropy_method`: `"emanuel94"` (default; consistent with most of tcpyPI) or `"bryan2008"` (matches TE12 Eq. 3).
+- `s_m_star_source`: `"env_T_at_pmid"` (default) or `"moist_adiabat_from_sst"` (saturated parcel lifted from SST to `p_mid_hpa`).
+- `sb_source`: `"t2m"` (default; uses `T2m/q2m` at `psfc_hpa`), with fallbacks available via `sb_fallback`.
+
+### Power Dissipation Index (PDI)
+
+tcpyPI includes a Power Dissipation Index (PDI) utility for storm-track time series:
+
+Equations (Emanuel 2005):
+
+$$\mathrm{PDI} = \sum_{t} V_{\max}(t)^3\,\Delta t$$
+
+where $V_{\max}$ is the maximum sustained wind speed and $\Delta t$ is the time step. The
+`"e05_si"` formulation returns the SI-consistent sum (e.g., $m^3\,s^{-2}$ if $V$ is m/s and $\Delta t$ is s),
+and `"e05_1e11"` returns `PDI / 1e11` for plotting convenience.
+
+```python
+import tcpyPI
+
+# Vmax time series (example: m/s) and time step (example: hours)
+PDI = tcpyPI.power_dissipation_index(
+    vmax_series,
+    dt_hours,
+    wind_units="m/s",    # or "kt"
+    dt_units="h",        # or "s"
+    formulation="e05_si" # or "e05_1e11" (scaled for plotting)
+)
+```
+
+Options:
+- `nan_policy`: `"propagate"` (default) returns NaN if any timestep is missing; `"omit"` drops missing contributions.
+- `dt` may be a scalar (constant timestep) or an array broadcastable to `vmax_series` (variable timestep).
+
+### Relative Intensity (ν)
+
+tcpyPI provides a small helper for **relative intensity**, commonly defined as:
+
+$$\nu(t) = V_{\max}(t) / V_{PI}(t)$$
+
+where $\nu$ is unitless, $V_{\max}$ is the storm intensity, and $V_{PI}$ is the local potential intensity.
+
+Example:
+
+```python
+import tcpyPI
+
+nu = tcpyPI.relative_intensity(vmax_series, vpi_series)
+```
+
+### Genesis Potential Index (GPI)
+
+tcpyPI includes a Genesis Potential Index (GPI) utility:
+
+Equations (as implemented here):
+
+For `"en04"` (Emanuel & Nolan 2004; Camargo et al. 2007):
+
+$$\mathrm{GPI} = \left(10^5\,|\eta|\right)^{3/2}\,\left(\frac{\mathrm{RH}}{50}\right)^3\,\left(\frac{V_{PI}}{70}\right)^3\,\left(1 + 0.1\,V_{\mathrm{shear}}\right)^{-2}$$
+
+For `"e10"` (Emanuel 2010, JAMES, Eq. 11):
+
+$$\mathrm{GPI} = |\eta|^{3}\,\chi_m^{-4/3}\,\max(V_{PI}-35,\,0)^{2}\,\left(25 + V_{\mathrm{shear}}\right)^{-4}$$
+
+where $|\eta|$ is low-level absolute vorticity ($s^{-1}$; commonly 850 hPa) and $V_{PI}$ is potential intensity (m/s). For `en04`, RH is midlevel relative humidity (%; commonly 700 hPa) and $V_{\mathrm{shear}}$ is the 850–200 hPa shear magnitude (m/s). For `e10`, $\chi_m$ is the nondimensional midlevel (600 hPa) moist-entropy deficit of Tang & Emanuel (2012) (i.e. `tcpyPI.entropy_deficit_te12_from_profile`), and $V_{\mathrm{shear}}$ is the 850–250 hPa shear magnitude (m/s).
+
+**GPI is a relative index** (defined up to a constant of proportionality), so `en04` and `e10` magnitudes are *not* directly comparable to each other.
+
+```python
+import tcpyPI
+
+# Inputs (typical choices):
+# - abs_vort: absolute vorticity at ~850 hPa (s^-1); the sign is ignored (|eta| is used)
+# - v_shear: deep-layer shear magnitude (m/s)
+# - v_pot: potential intensity (m/s), e.g. from tcpyPI.pi()
+
+# en04 (RH-based); rh_mid = RH at ~700 hPa (%)
+gpi_en04 = tcpyPI.genesis_potential_index(abs_vort, rh_mid, v_shear, v_pot, formulation="en04")
+
+# e10 (entropy-deficit-based): compute chi_m via the ventilation-index utility
+# (see the Ventilation Index section for the full call and options), then:
+gpi_e10 = tcpyPI.genesis_potential_index(
+    abs_vort, v_shear=v_shear, v_pot=v_pot, formulation="e10", chi=chi_m
+)
+```
+
+Formulations:
+- `"en04"`: Emanuel & Nolan (2004) / Camargo et al. (2007), relative-humidity-based
+- `"e10"`: Emanuel (2010), midlevel moist-entropy-deficit-based ($\chi_m$); requires `chi`
+
 ### Running a pyPI Sample
 
 Included in the pyPI release is a sample script [run_sample.py](run_sample.py) which runs global sample data from MERRA2 (in 2004) through pi.py, vectorizes the output, and performs several simple analyses. To run, simply:
