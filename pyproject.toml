@@ -7,24 +7,36 @@ name = "tcpyPI"
 dynamic = ["version"]
 description = "tcpyPI: Tropical cyclone potential intensity calculations in Python"
 readme = "README.md"
-requires-python = ">=3.7"
+requires-python = ">=3.11"
 license = {file = "LICENSE" }
 authors = [
     { name = "Daniel M. Gilford, PhD", email = "dgilford@climatecentral.org" }
 ]
 classifiers = [
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "License :: OSI Approved :: MIT License",
-    "Operating System :: OS Independent"
+    "Operating System :: OS Independent",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering :: Atmospheric Science"
 ]
 dependencies = [
-    "numba>=0.51.2",
-    "numpy>=1.19.5"
+    "numba>=0.59",
+    "numpy>=1.26"
 ]
+
+[project.optional-dependencies]
+# what run_sample.py and tests/test_run_sample.py need on top of the package
+# (h5netcdf 1.7 and newer no longer install h5py themselves)
+xarray = ["xarray", "h5netcdf", "h5py"]
 
 [project.urls]
 Homepage = "https://github.com/dgilford/tcpyPI"
 Download = "https://github.com/dgilford/tcpyPI"
+Documentation = "https://github.com/dgilford/tcpyPI#readme"
+Issues = "https://github.com/dgilford/tcpyPI/issues"
 
 # Configure hatch-vcs to extract version information from version control (e.g. Git tags)
 [tool.hatch.version]
@@ -74,18 +86,18 @@ pytest-xdist = "*"
 basic-tests = "python -m pytest -n auto --ignore run_sample.py --ignore tests/test_run_sample.py"
 xarray-tests = "python -m pytest -n auto tests/test_run_sample.py"
 
-[tool.pixi.feature.old-dependency-versions]
-# There is no Python 3.7 on osx-arm64, so we need to exclude it.
-platforms = ["linux-64", "win-64"]
-
-[tool.pixi.feature.old-dependency-versions.dependencies]
-python = "3.7.*"
-numba = "==0.51.2"
-numpy = "==1.19.5"
+[tool.pixi.feature.min-dependency-versions.dependencies]
+# The declared support floor, so that CI tests the oldest versions the package
+# claims to support. Update together with the [project] dependencies.
+python = "3.11.*"
+numba = "0.59.*"
+numpy = "1.26.*"
 
 [tool.pixi.feature.xarray.dependencies]
 xarray = "*"
 h5netcdf = "*"
+# h5netcdf 1.7 and newer no longer depend on h5py, which reads the sample files
+h5py = "*"
 
 [tool.pixi.feature.notebook.dependencies]
 ipykernel = "*"
@@ -110,5 +122,5 @@ minimal = {features = [], solve-group = "default"}
 # CI test environments,
 test-latest = {features = ["test"], solve-group = "default"}
 test-xarray-latest = {features = ["test", "xarray"], solve-group = "default"}
-test-old = {features = ["test", "old-dependency-versions"], solve-group = "old"}
-test-xarray-old = {features = ["test", "xarray", "old-dependency-versions"], solve-group = "old"}
+test-min = {features = ["test", "min-dependency-versions"], solve-group = "min"}
+test-xarray-min = {features = ["test", "xarray", "min-dependency-versions"], solve-group = "min"}
