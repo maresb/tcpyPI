@@ -133,8 +133,10 @@ s.exp = struct("PMIN",938.150715,"VMAX",70.245448,"TO",198.709737,"LNB",106.7683
 samples{end+1} = s;
 
 % Absolute tolerances for the comparison against the stored MATLAB reference.
-% The historical inputs and expected values in this driver are rounded.
-tol = struct('PMIN', 0.05, 'VMAX', 0.05, 'TO', 0.05, 'LNB', 0.10);
+% Inputs and targets here are rounded to six decimal places. Across the
+% five rounded soundings the maximum absolute errors in Octave 10.3 are
+% 9.58e-6 hPa, 4.60e-6 m/s, 8.94e-7 K, and 2.42e-6 hPa, respectively.
+tol = struct('PMIN', 2e-5, 'VMAX', 1e-5, 'TO', 2e-6, 'LNB', 5e-6);
 
 if exist('OCTAVE_VERSION', 'builtin')
   fprintf('Running pc_min.m under GNU Octave %s\n\n', OCTAVE_VERSION);
