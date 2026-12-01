@@ -68,6 +68,11 @@ Revision History:
       level just below the parcel now enters CAPE (levels further below still do not). A
       parcel that is buoyant only at JMIN, or only below it, now has the CAPE of that layer
       instead of the pcmin.m value of zero.
+  Revised 12/1/2026 by B. Mares (GitHub issue #88):
+    - cape() returns IFLAG=5, and pi() returns IFL=5, when the level of neutral buoyancy of a
+      parcel is the top of the profile retained below ptop, where the parcel is still buoyant.
+      The profile then ends below the true LNB. No output value changes: only the flag, which
+      was 1 for these soundings.
 """
 # doctest: +ELLIPSIS
 
@@ -158,6 +163,11 @@ def cape(TP,RP,PP,T,R,P,ascent_flag=0,ptop=50,miss_handle=1):
             - ``4``: no level of neutral buoyancy (no level is at or above
               the parcel, or no candidate level has positive buoyancy work).
               CAPED=0, and TOB and LNB are missing.
+            - ``5``: the level of neutral buoyancy is the top of the profile
+              retained below `ptop`: the parcel is still buoyant there, so the
+              profile ends below its level of neutral buoyancy. CAPED, TOB and
+              LNB are returned for the truncated profile (CAPED is a lower
+              bound).
     """
     #
     #   ***  Handle missing values   ***
@@ -367,6 +377,8 @@ def cape(TP,RP,PP,T,R,P,ascent_flag=0,ptop=50,miss_handle=1):
     CAPED=0.0
     TOB=np.nan
     LNB=np.nan
+    # is the LNB the top of the profile?
+    INBTOP=False
 
     # candidate: the parcel is buoyant at PP and no longer buoyant at JMIN
     if (TVRDIF_PP > 0) and (TVRDIF[jmin] <= 0):
@@ -413,6 +425,7 @@ def cape(TP,RP,PP,T,R,P,ascent_flag=0,ptop=50,miss_handle=1):
                 CAPED=W
                 TOB=TOBC
                 LNB=LNBC
+                INBTOP=(INB == nlvl-1)
 
     # CHECK: Does any candidate have positive work? If not, return zero CAPE (IFLAG=4)
     if (CAPED <= 0):
@@ -420,6 +433,12 @@ def cape(TP,RP,PP,T,R,P,ascent_flag=0,ptop=50,miss_handle=1):
         TOB=np.nan
         LNB=np.nan
         IFLAG=4
+        return(CAPED,TOB,LNB,IFLAG)
+
+    # CHECK: Is the LNB the top of the profile? If so, the parcel is still buoyant
+    # there and the profile ends below its level of neutral buoyancy (IFLAG=5)
+    if INBTOP:
+        IFLAG=5
         return(CAPED,TOB,LNB,IFLAG)
 
     # set the flag to OK if procedure reached this point
@@ -615,8 +634,11 @@ def _pi_numba(
     result = cape(TP,RP,PP,T,R,P,ascent_flag,ptop,miss_handle)
     CAPEA = result[0]
     IFLAG = result[3]
-    # if the CAPE function tripped a flag (other than 4, no LNB), set the output IFL to it
-    if (IFLAG != 1) and (IFLAG != 4):
+    # is the LNB of this parcel the top of the profile?
+    A_TOP = (IFLAG == 5)
+    # if the CAPE function tripped a flag (other than 4, no LNB, or 5, LNB at the top of
+    # the profile), set the output IFL to it
+    if (IFLAG != 1) and (IFLAG != 4) and (IFLAG != 5):
         IFL=int(IFLAG)
     
     #
@@ -637,6 +659,9 @@ def _pi_numba(
     # does the environmental (ENV) or saturated (STAR) parcel lack an LNB?
     ENV_NO_LNB=False
     STAR_NO_LNB=False
+    # is the LNB of the environmental (ENV) or saturated (STAR) parcel the top of the profile?
+    ENV_TOP=False
+    STAR_TOP=False
 
     # loop until convergence or bail out
     while (np.abs(PNEW-PMOLD) > 0.5):
@@ -652,8 +677,10 @@ def _pi_numba(
             TP,RP,PP,T,R,P,ascent_flag,ptop,miss_handle
         )
         ENV_NO_LNB = (IFLAG == 4)
-        # if the CAPE function tripped a flag (other than 4, no LNB), set the output IFL to it
-        if (IFLAG != 1) and (IFLAG != 4):
+        ENV_TOP = (IFLAG == 5)
+        # if the CAPE function tripped a flag (other than 4, no LNB, or 5, LNB at the top of
+        # the profile), set the output IFL to it
+        if (IFLAG != 1) and (IFLAG != 4) and (IFLAG != 5):
             IFL=int(IFLAG)
         TO_ENV=TOB_ENV
         OTL_ENV=LNB_ENV
@@ -668,8 +695,10 @@ def _pi_numba(
         result = cape(TP,RP,PP,T,R,P,ascent_flag,ptop,miss_handle)
         CAPEMS, TOMS, LNBS, IFLAG = result
         STAR_NO_LNB = (IFLAG == 4)
-        # if the CAPE function tripped a flag (other than 4, no LNB), set the output IFL to it
-        if (IFLAG != 1) and (IFLAG != 4):
+        STAR_TOP = (IFLAG == 5)
+        # if the CAPE function tripped a flag (other than 4, no LNB, or 5, LNB at the top of
+        # the profile), set the output IFL to it
+        if (IFLAG != 1) and (IFLAG != 4) and (IFLAG != 5):
             IFL=int(IFLAG)
         # Store the outflow temperature and level of neutral bouyancy at the outflow level (OTL)
         TO=TOMS
@@ -752,6 +781,13 @@ def _pi_numba(
             # do not mask an earlier failure flag
             if (IFL == 1):
                 IFL=4
+
+    #
+    #   ***  LNB at the top of the profile: flag the truncated profile with IFL=5   ***
+    #   (VMAX, PMIN, TO and OTL are returned as calculated)
+    #
+    if (IFL == 1) and (A_TOP or ENV_TOP or STAR_TOP):
+        IFL=5
 
     # Return the calculated outputs to the above program level
     return(VMAX,PMIN,IFL,TO,OTL)
@@ -865,6 +901,12 @@ def pi(
             - ``4``: outflow undefined (``outflow_source="cape_env"`` only): the
               environmental parcel has no level of neutral buoyancy and VMAX/PMIN
               depend on the outflow temperature; all outputs are missing
+            - ``5``: converged, but the profile is truncated: for one of the
+              parcels used in the calculation the level of neutral buoyancy is
+              the top of the profile retained below `ptop`, where the parcel is
+              still buoyant. VMAX, PMIN, TO and OTL are returned as calculated
+              from the truncated profile. Its CAPE is a lower bound and its
+              outflow temperature is that of the top retained level.
         - TO : float
             Outflow temperature (K). Missing where the outflow parcel has no LNB (e.g. CAPE*=0).
         - OTL : float
