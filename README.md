@@ -37,7 +37,7 @@ The description includes the pyPI background, a PI computation derivation, valid
 
 ## Getting Started
 
-pyPI requires **Python version 3.7+** to run.
+pyPI requires **Python version 3.11+** to run.
 To get pyPI up and running on your system, clone the repository and ensure that you have the required dependencies.
 
 ### Installation
@@ -54,10 +54,10 @@ pip install tcpypi
 
 ### tcpyPI Dependencies
 
-* NumPy
-* [Numba](http://numba.pydata.org/)
+* NumPy (1.26 or newer)
+* [Numba](http://numba.pydata.org/) (0.59 or newer)
 
-Not required by tcpyPI---but highly recommended!---is the versatility in calculating PI over large datasets provided by [xarray](http://xarray.pydata.org/en/stable/).
+Not required by tcpyPI---but highly recommended!---is the versatility in calculating PI over large datasets provided by [xarray](http://xarray.pydata.org/en/stable/). `pip install "tcpypi[xarray]"` installs it together with a netCDF backend.
 Dependency versions were originally handled by [Dependabot](https://dependabot.com/), but the code was not resilient to these changes so they are currently defunct (as of 10 August 2022). Please [notify me](mailto:dgilford@climatecentral.org) immediately if installation problems persist.
 
 ### Python Implementation of "pc_min" (BE02 PI Calculator)
