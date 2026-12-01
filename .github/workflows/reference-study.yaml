@@ -1,0 +1,32 @@
+name: Reproduce the full reference study
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - reference/RESULTS.md
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fetch the pinned implementation experiments
+        run: git fetch --no-tags https://github.com/maresb/tcpyPI.git 095c7b3a9d549739c7dc00d4e49b6b3c9a1b911b
+      - uses: prefix-dev/setup-pixi@v0.9.1
+        with:
+          environments: octave test-xarray-latest
+      - name: Compare all MERRA2 grid cells and focused profiles
+        run: pixi run --locked -e test-xarray-latest reference-study --output reference-results --jobs 4
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pcmin-comparison
+          path: reference-results/
+          if-no-files-found: error

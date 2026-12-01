@@ -31,3 +31,4 @@ Thumbs.db
 # Local agent/dev artifacts (not tracked)
 AGENTS.md
 notebooks/recreate_numerical_instability.ipynb
+/reference-results/
