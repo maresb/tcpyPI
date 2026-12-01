@@ -1,0 +1,2 @@
+# Preserve the CRLF bytes published by MIT on every checkout.
+matlab_scripts/pcmin.m -text
