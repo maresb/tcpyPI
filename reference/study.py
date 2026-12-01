@@ -68,6 +68,8 @@ def metadata():
         "row_axes": ["month", "lat", "lon"],
         "official_fields": REF_FIELDS,
         "python_fields": PY_FIELDS,
+        "extracted_cape_fields": ["CAPE", "TOB", "IFLAG"],
+        "python_cape_fields": ["CAPE", "TOB", "LNB", "IFLAG"],
         "instrumented_fields": STATE,
         "mechanism_bits": BITS,
         "configurations": {
@@ -129,10 +131,21 @@ def diagnose(profiles, official, python, state):
     }
     # These are observed reference behaviors on the declared invalid inputs.
     # A different status or sentinel needs investigation even if Python masks it.
+    # Missing surface air temperature makes TVAV and the first PNEW missing.
+    # A saturated parcel with a crossing can still return finite VMAX and TO.
+    missing_outflow = diag["star_inb"] <= diag["star_jmin"]
+    inconsistent_partial = (
+        (diag["iterations"] != 1)
+        | ~np.isnan(diag["pm_new"])
+        | ~np.isnan(ref[:, 0])
+        | (np.isnan(ref[:, 1]) != missing_outflow)
+        | (np.isnan(ref[:, 2]) != missing_outflow)
+        | (ref[:, 3] != 1)
+    )
     cases["unresolved"] |= (
         masked & differs(ref, [np.nan, np.nan, np.nan, 1]).any(axis=1)
         | cold & differs(ref, [0, 0, 230, 0]).any(axis=1)
-        | incomplete & ((ref[:, 3] != 1) | np.isfinite(ref[:, 0]))
+        | incomplete & inconsistent_partial
     )
     codes = np.zeros(len(ref), dtype=np.uint16)
     for key, selected in cases.items():

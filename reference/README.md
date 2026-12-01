@@ -125,8 +125,12 @@ outputs with IFL=1 and Python detects the missing SST with IFL=0. Among the
 675 warm incomplete soundings the lowest temperature is missing in every case.
 Python reports IFL=3 and three missing shared physical outputs. The published
 code has no equivalent missing-profile gate. It returns IFL=1 and missing
-PMIN throughout this group, with VMAX and TO finite on 627 cells. These raw
-results are retained outside the comparable finite-input statistics.
+PMIN throughout this group. Missing surface air temperature propagates
+through the mean density temperature into the first pressure update. The
+loop terminates on a NaN comparison after one iteration. VMAX and TO are
+finite on the 627 cells with a saturated-parcel crossing. The other 48
+return the missing surface air temperature as the outflow sentinel, which
+also makes the wind missing. The ledger checks these signatures per cell.
 
 **Undefined outflow.** On 1,560 matched successful soundings the saturated
 parcel has no buoyant level strictly above JMIN. Direct observation confirms
