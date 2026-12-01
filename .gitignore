@@ -28,6 +28,5 @@ Thumbs.db
 *.nc
 !data/*.nc
 
-# Local agent/dev artifacts (not tracked)
-AGENTS.md
+# Local dev artifacts (not tracked)
 notebooks/recreate_numerical_instability.ipynb
