@@ -37,3 +37,6 @@ The standalone Octave env and five rounded historical profiles come from
 the published file’s digest and all four outputs on the Atlantic MDR profile.
 The lock contains conda-forge builds for Linux x86-64 and Intel and Apple
 Silicon macOS. The Python environments also support Windows.
+
+The [Python comparison and diagnostic report](../reference/README.md) cover
+the complete MERRA2 sample, parcel tests and PI pressure-iteration traces.
