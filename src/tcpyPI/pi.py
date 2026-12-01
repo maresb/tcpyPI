@@ -50,6 +50,15 @@ Revision History:
       and LNB (CAPED=0), instead of the sentinels TOB=T[0], LNB=0 with IFLAG=1. In pi(), TO is
       then missing like OTL; the pcmin.m convention (lowest-level temperature) is used only in
       the efficiency ratio during the iteration, so VMAX and PMIN are unchanged.
+  Revised 12/1/2026 by B. Mares (GitHub issue #77):
+    - cape(): CAPE is now the MAXIMUM buoyancy work over all candidate levels of neutral
+      buoyancy, and the LNB is the candidate attaining it. pcmin.m integrates to the HIGHEST
+      buoyant level and clamps the result at zero, which makes CAPE jump when a marginal level
+      aloft changes sign and can lock the PI iteration into a period-2 cycle (IFL=2). The two
+      rules agree, bit for bit, whenever the highest candidate is also the best one.
+    - cape(): IFLAG=4 (no level of neutral buoyancy) is now also returned when no candidate has
+      positive work. pcmin.m clamped these soundings to zero CAPE and reported TOB/LNB at the
+      highest buoyant level (IFLAG=1).
 """
 # doctest: +ELLIPSIS
 
@@ -115,11 +124,17 @@ def cape(TP,RP,PP,T,R,P,ascent_flag=0,ptop=50,miss_handle=1):
         ``(CAPED, TOB, LNB, IFLAG)`` where:
 
         - CAPED : float
-            Convective available potential energy (J/kg).
+            Convective available potential energy (J/kg): the maximum, over
+            all candidate levels of neutral buoyancy, of the buoyancy work
+            done on the parcel between its own level and the candidate. A
+            candidate is a zero crossing from positive to negative buoyancy
+            above JMIN (interpolated linearly in pressure), or the top of the
+            profile if the parcel is still buoyant there.
         - TOB : float
             Temperature at level of neutral buoyancy (K).
         - LNB : float
-            Level of neutral buoyancy pressure (hPa).
+            Level of neutral buoyancy pressure (hPa): the candidate that
+            attains the maximum work.
         - IFLAG : int
             Status flag:
 
@@ -128,7 +143,8 @@ def cape(TP,RP,PP,T,R,P,ascent_flag=0,ptop=50,miss_handle=1):
             - ``2``: did not converge
             - ``3``: missing values in input profile
             - ``4``: no level of neutral buoyancy (no level strictly above
-              JMIN, the lowest level at or above the parcel, is buoyant).
+              JMIN, the lowest level at or above the parcel, is buoyant, or
+              no candidate level has positive buoyancy work).
               CAPED=0, and TOB and LNB are missing.
     """
     #
@@ -292,65 +308,78 @@ def cape(TP,RP,PP,T,R,P,ascent_flag=0,ptop=50,miss_handle=1):
     #                  ***  and CAPE from reversible ascent ***
     NA=0.0
     PA=0.0
-    
-    #
-    #   ***  Find maximum level of positive buoyancy, INB    ***
-    #
-    INB=jmin
-    for j in range(nlvl-1, jmin, -1):
-        if (TVRDIF[j] > 0):
-            INB=max([INB,j])
 
-    # CHECK: Is any level above JMIN buoyant? If not, return zero CAPE (IFLAG=4)
-    if (INB==jmin):
+    #
+    #   ***   Find area between parcel pressure and first level above it ***
+    #
+    PMA=(PP+P[jmin])
+    PFAC=constants.RD*(PP-P[jmin])/PMA
+    PA0=PFAC*max([TVRDIF[jmin],0.0])
+    NA0=-PFAC*min([TVRDIF[jmin],0.0])
+
+    #
+    #   ***  Find the level of neutral buoyancy, INB, with the maximum buoyancy work  ***
+    #
+    # A candidate INB is a buoyant level above JMIN whose next level is not buoyant
+    # (or the top of the profile). pcmin.m takes the HIGHEST candidate and integrates
+    # the signed buoyancy up to it, clamping the result at zero. That rule is a
+    # discontinuous function of the sounding: when a marginal level aloft changes
+    # sign, all of the negative area beneath it enters or leaves CAPE at once
+    # (GitHub issue #77). Here every candidate is evaluated with the same areas and
+    # the one with the MAXIMUM work is kept. The maximum is continuous in the
+    # buoyancy above JMIN even when the maximizing level changes, and it is the
+    # pcmin.m value whenever the highest candidate is also the best one.
+    CAPED=0.0
+    TOB=np.nan
+    LNB=np.nan
+    for INB in range(jmin+1, nlvl, 1):
+
+        #
+        #   ***  Find positive and negative areas  ***
+        #                  via E94, EQN. 6.3.6)
+        #
+        PFAC=constants.RD*(TVRDIF[INB]+TVRDIF[INB-1])*(P[INB-1]-P[INB])/(P[INB]+P[INB-1])
+        PA=PA+max([PFAC,0.0])
+        NA=NA-min([PFAC,0.0])
+
+        # is this level a candidate level of neutral buoyancy?
+        if (TVRDIF[INB] > 0) and ((INB == nlvl-1) or (TVRDIF[INB+1] <= 0)):
+
+            #
+            #   ***   Find residual positive area above INB and TO  ***
+            #         and finalize estimate of LNB and its temperature
+            #
+            PAT=0.0
+            TOBC=T[INB]
+            LNBC=P[INB]
+            if (INB < nlvl-1):
+                PINB=(P[INB+1]*TVRDIF[INB]-P[INB]*TVRDIF[INB+1])/(TVRDIF[INB]-TVRDIF[INB+1])
+                LNBC=PINB
+                PAT=constants.RD*TVRDIF[INB]*(P[INB]-PINB)/(P[INB]+PINB)
+                TOBC=(T[INB]*(PINB-P[INB+1])+T[INB+1]*(P[INB]-PINB))/(P[INB]-P[INB+1])
+
+            #
+            #   ***   Find the buoyancy work up to this candidate  ***
+            #
+            W=(PA+PA0)+PAT-(NA+NA0)
+            # keep the candidate with the maximum work
+            if (W > CAPED):
+                CAPED=W
+                TOB=TOBC
+                LNB=LNBC
+
+    # CHECK: Does any candidate have positive work? If not, return zero CAPE (IFLAG=4)
+    if (CAPED <= 0):
         CAPED=0
         TOB=np.nan
         LNB=np.nan
         IFLAG=4
         return(CAPED,TOB,LNB,IFLAG)
-    
-    # if check is passed, continue with the CAPE calculation
-    else:
-    
-    #
-    #   ***  Find positive and negative areas and CAPE  ***
-    #                  via E94, EQN. 6.3.6)
-    #
-        for j in range(jmin+1, INB+1, 1):
-            PFAC=constants.RD*(TVRDIF[j]+TVRDIF[j-1])*(P[j-1]-P[j])/(P[j]+P[j-1])
-            PA=PA+max([PFAC,0.0])
-            NA=NA-min([PFAC,0.0])
 
-    #
-    #   ***   Find area between parcel pressure and first level above it ***
-    #
-        PMA=(PP+P[jmin])
-        PFAC=constants.RD*(PP-P[jmin])/PMA
-        PA=PA+PFAC*max([TVRDIF[jmin],0.0])
-        NA=NA-PFAC*min([TVRDIF[jmin],0.0])
-        
-    #
-    #   ***   Find residual positive area above INB and TO  ***
-    #         and finalize estimate of LNB and its temperature
-    #
-        PAT=0.0
-        TOB=T[INB]
-        LNB=P[INB]
-        if (INB < nlvl-1):
-            PINB=(P[INB+1]*TVRDIF[INB]-P[INB]*TVRDIF[INB+1])/(TVRDIF[INB]-TVRDIF[INB+1])
-            LNB=PINB
-            PAT=constants.RD*TVRDIF[INB]*(P[INB]-PINB)/(P[INB]+PINB)
-            TOB=(T[INB]*(PINB-P[INB+1])+T[INB+1]*(P[INB]-PINB))/(P[INB]-P[INB+1])
-    
-    #
-    #   ***   Find CAPE  ***
-    #            
-        CAPED=PA+PAT-NA
-        CAPED=max([CAPED,0.0])
-        # set the flag to OK if procedure reached this point
-        IFLAG=1
-        # Return the calculated outputs to the above program level 
-        return(CAPED,TOB,LNB,IFLAG)
+    # set the flag to OK if procedure reached this point
+    IFLAG=1
+    # Return the calculated outputs to the above program level
+    return(CAPED,TOB,LNB,IFLAG)
 
 
 @njit()
