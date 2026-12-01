@@ -1,4 +1,9 @@
-<title>Sounding Scope — buoyancy topologies</title>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sounding Scope — JMIN-aware buoyancy topologies</title>
 <style>
 :root{
   --bg:#f7f8fa; --panel:#ffffff; --ink:#10151c; --ink2:#5a6675;
@@ -75,7 +80,7 @@ input[type=range]{accent-color:var(--c0); width:120px}
   font-family:ui-monospace,"SF Mono","Cascadia Code",Menlo,Consolas,monospace}
 canvas{display:block; width:100%; height:auto}
 #map,#ring,#hours,#years{cursor:crosshair}
-#scatmax,#scatreach{cursor:crosshair}
+#scatmax,#scatenv{cursor:crosshair}
 .selrow .chip{border-style:dashed}
 .selrow .x{margin-left:4px; font-weight:700; opacity:.7}
 .selrow .cnt{color:var(--ink2)}
@@ -88,10 +93,12 @@ canvas{display:block; width:100%; height:auto}
 footer{color:var(--ink2); font-size:12.5px; max-width:72ch; margin-top:18px}
 footer b{color:var(--ink)}
 </style>
+</head>
+<body>
 
 <header>
   <h1>Sounding Scope</h1>
-  <span class="sub">buoyancy-profile flipbook over <span class="mono" id="ntc"></span> global ERA5 ocean columns · parcels B/C on the <span class="mono" id="nbc"></span> with a converged storm pressure (SST &gt; 5 °C) · conditioned on sign topology</span>
+  <span class="sub">JMIN-aware buoyancy-profile flipbook over <span class="mono" id="ntc"></span> global ERA5 ocean columns · parcels B/C on the <span class="mono" id="nbc"></span> with a converged storm pressure (SST &gt; 5 °C) · tcpyPI v1.5.0 (<b>top</b>) against maximum-work CAPE with the first-layer trapezoid, maresb/tcpyPI #5 + #6 (<b>max</b>)</span>
 </header>
 
 <div class="controls">
@@ -140,8 +147,8 @@ footer b{color:var(--ink)}
         <canvas id="scatmax" width="500" height="430"></canvas>
       </div>
       <div class="panelbox">
-        <h2>&Delta;VMAX: reach &minus; top</h2>
-        <canvas id="scatreach" width="500" height="430"></canvas>
+        <h2>&Delta;VMAX with cape_env outflow: max &minus; top</h2>
+        <canvas id="scatenv" width="500" height="430"></canvas>
       </div>
     </div>
   </div>
@@ -152,34 +159,46 @@ footer b{color:var(--ink)}
   its location, and its date. The shaded layers show where and when the <b>currently
   filtered topology</b> lives: a 2°-binned density on the map, a 10-day rose on the
   ring, and yearly counts on the track. Curve and markers take the color of the
-  profile's topology class. <b>LNB conventions</b>, named consistently throughout as
-  <b>top</b> (the legacy pcmin rule: integrate the signed work to the topmost
-  positive level, clamp at zero), <b>max</b> (maximum buoyancy work), and
-  <b>reach</b> (ballistic coasting from the LFC): the readout turns red when top
-  returns zero for a convectively viable profile. Parcels: A = ambient air lifted
-  as-is; B = boundary-layer air moisture-enriched by the storm's converged central
-  pressure; C = air saturated at the sea-surface temperature. VMAX&sup2; &prop;
-  (SST/T<sub>O</sub>)(E<sub>C</sub> &minus; E<sub>B</sub>), so with B or C
-  selected the other of the pair is drawn thin and dashed: the PI winds live in
-  the gap between those two curves. Densities, class percentages, matching counts,
-  and the &Delta;VMAX scatters are computed over the <b>full population</b>
-  (every column); only the animated flip-book draws from a ~20k stratified
-  sample. Space bar toggles play. <b>Click any marginal to filter the samples</b>:
-  the map selects a position (±1,500 km), the rings a day-of-year window
-  (±15 days) or an hour-of-day window (±3 h UTC), the track a single year; each marginal keeps showing the
-  density under the <i>other</i> filters, with its own selection dashed.
-  Click the × chips or press Escape to clear; on the &Delta;VMAX panels,
-  clicking inside the current selection rectangle also clears it. The condition chips restrict
-  everything to profiles where the LNB conventions disagree: The OTL arrow on the
-  scope's pressure axis marks the storm outflow level — parcel C's LNB under
-  max, the one that sets T<sub>O</sub> in the PI formulas — for every profile,
-  whichever parcel is selected. T/M/R lanes
-  mark the selected parcel's LNB under top, max, and reach (the first-crossing
-  convention is omitted — it is materially wrong too often to be
-  interesting); CAPE and potential intensity per
-  convention appear in the readout (PI computed at tcpyPI's own ptop = 50).
-  The eight real columns where the top convention fails to converge are
-  included — select "top non-convergent" to see them.
+  profile's topology class.
+  <b>Parcels</b>: A = lowest-level air lifted as it is (the environmental CAPE of
+  the pressure equation); B = boundary-layer air, moistened as the storm's pressure
+  drops; C = air saturated at the sea-surface temperature. VMAX&sup2; &prop;
+  (SST/T<sub>O</sub>)(E<sub>C</sub> &minus; E<sub>B</sub>), so with B or C selected the
+  other of the pair is drawn thin and dashed.
+  <b>JMIN-aware</b>: B and C start at their own pressure, the parcel pressure of the
+  last PI iteration (the ring on the curve). Levels below the parcel are not used.
+  The first point is the parcel against the environment interpolated linearly in
+  pressure, so the topology string starts with the sign of the parcel's buoyancy
+  where it starts.
+  <b>Conventions</b>: <b>top</b> is tcpyPI v1.5.0 (integrate to the highest buoyant
+  level above JMIN, clamp at zero); <b>max</b> is the maximum buoyancy work over all
+  candidate levels of neutral buoyancy, with the first layer integrated from the
+  parcel's own buoyancy (pull requests #5 and #6 on maresb/tcpyPI together). Every
+  number comes from the real tcpyPI kernels, run on
+  identical soundings. E and the T/M lanes use the sounding up to 30 hPa on
+  identical parcels; VMAX and PMIN are pi() with its own ptop = 50, each convention
+  at its own converged pressure. The OTL arrow marks parcel C's LNB under max, the
+  level that sets T<sub>O</sub> with the default outflow.
+  <b>Conditions</b>: <i>different LNB</i> = both conventions have CAPE but select
+  levels more than 10 hPa apart; <i>top = 0 &lt; max</i> = v1.5.0 returns zero CAPE
+  and max does not; <i>LNB in first layer</i> = the max LNB lies below the level
+  above JMIN (the sliver a parcel has when it is buoyant only where it starts);
+  <i>cape_env: IFL 4 &rarr; 1</i> = v1.5.0 reports an undefined cape_env outflow and
+  max reports one. The four columns where v1.5.0 fails to converge are included.
+  Densities, class percentages, matching counts, and the &Delta;VMAX scatters are
+  computed over the <b>full population</b> (every column); only the animated
+  flip-book draws from a stratified sample of about 24,000 columns. Space bar toggles play.
+  <b>Click any marginal to filter the samples</b>: the map selects a position
+  (±1,500 km), the rings a day-of-year window (±15 days) or an hour-of-day window
+  (±3 h UTC), the track a single year; each marginal keeps showing the density under
+  the <i>other</i> filters, with its own selection dashed. Click the × chips or
+  press Escape to clear; on the &Delta;VMAX panels, clicking inside the current
+  selection rectangle also clears it.
+  <b>Changed since the July 2026 version</b>: that version integrated every parcel
+  from the lowest sounding level (tcpyPI v1.4 level handling) with re-implemented
+  kernels, and compared three conventions. This one starts B and C at their own
+  pressure, takes every value from the real kernels, drops the "reach" convention,
+  and adds the cape_env panel and condition.
 </footer>
 
 <script id="data" type="application/json">__DATA__</script>
@@ -209,7 +228,8 @@ async function decodeTables(){
     out[name] = a;
   }
   DATA.map = out; delete DATA.mapbin;
-  // player curves: (3, n, nlvl) int16 rectangles; [] where B/C undefined
+  // player curves: (3, n, nlvl) int16 rectangles; [] where B/C undefined;
+  // levels below the parcel decode to a value below CURVE_GAP
   const cb = DATA.curvebin, cbuf = await inflate(cb.b64);
   const ci = new Int16Array(cbuf, 0, 3*cb.n*cb.nlvl);
   [["A",0],["B",1],["C",2]].forEach(([pn, j]) => {
@@ -225,22 +245,23 @@ async function decodeTables(){
   delete DATA.curvebin;
 }
 const PLV = DATA.P, NL = PLV.length;
+const CURVE_GAP = -300;   // K; no buoyancy is defined below the parcel
 const MONL = ["J","F","M","A","M","J","J","A","S","O","N","D"];
 const state = {parcel:"B", cls:-1, speed:5, playing:true, cur:-1, trail:[], pulses:[],
   selPos:null,   // {lat, lon} with RAD_KM radius
   selDoy:null,   // {d} with +/- DOY_W days (circular)
   selHour:null,  // {h} with +/- HOUR_W hours (circular)
   selYear:null,  // {y}
-  selPI:null};   // {which:"max"|"reach", v, d, dv, dd} window in dVMAX space
+  selPI:null};   // {which:"max"|"env", v, d, dv, dd} window in dVMAX space
 const RAD_KM = 1500, DOY_W = 15, HOUR_W = 3;
 state.cond = 0;
-// 0 all | 1 0!=top!=max | 2 0=top!=max | 3 reach!=max | 4 |dVMAX|>1 | 5 legacy
-// ("!=" at > 1 J/kg throughout)
-const CONDS = [["all profiles",0], ["0 \u2260 top \u2260 max",1],
-               ["0 = top \u2260 max",2], ["reach \u2260 max",3],
+// 0 all | 1 different LNB | 2 top = 0 < max | 3 max LNB in the first layer |
+// 4 dVMAX > 8 | 6 dVMAX < -2 | 5 v1.5.0 non-convergent | 7 cape_env newly defined
+const CONDS = [["all profiles",0], ["different LNB",1],
+               ["top = 0 < max",2], ["LNB in first layer",3],
                ["\u0394VMAX > +8 m/s",4], ["\u0394VMAX < \u22122 m/s",6],
-               ["top non-convergent",5]];
-const CONVC = {top:"--c5", max:"--c1", first:"--c2", reach:"--c4"};  // red aqua yellow violet
+               ["v1.5.0 non-convergent",5], ["cape_env: IFL 4 \u2192 1",7]];
+const CONVC = {top:"--c5", max:"--c1", env:"--c4"};  // red aqua violet
 
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 if (reduced) state.playing = false;
@@ -269,30 +290,34 @@ function hourIn(h){
   return Math.min(dh, 24-dh) <= HOUR_W;
 }
 function yearIn(y){ return !state.selYear || y === state.selYear.y; }
-function piIn(vt, vm, vr){
+function piIn(vt, vm, vte, vme){
   if (!state.selPI) return true;
-  const S = state.selPI, vy = S.which === "max" ? vm : vr;
-  if (vt < 0 || vy < 0) return false;
-  return Math.abs(vt - S.v) <= S.dv && Math.abs((vy - vt) - S.d) <= S.dd;
+  const S = state.selPI;
+  const vx = S.which === "max" ? vt : vte, vy = S.which === "max" ? vm : vme;
+  if (vx < 0 || vy < 0) return false;
+  return Math.abs(vx - S.v) <= S.dv && Math.abs((vy - vx) - S.d) <= S.dd;
 }
 function condPassMap(i){
   if (state.cond === 0) return true;
   if (state.cond === 4) return DATA.map.gpi[i] === 2;
   if (state.cond === 6) return DATA.map.gpi[i] === 3;
   if (state.cond === 5) return DATA.map.gpi[i] === 1;
+  if (state.cond === 7) return DATA.map.genv[i] === 1;
   const g = DATA.map["g"+state.parcel][i];
-  // bit0: E_top = 0 while E_max > 0; bit1: |E_top-E_max| > 1 J/kg
-  if (state.cond === 1) return (g & 2) !== 0 && (g & 1) === 0;  // 0 != top != max
-  if (state.cond === 2) return (g & 2) !== 0 && (g & 1) !== 0;  // 0 = top != max
-  return (g & 4) !== 0;                                          // reach != max
+  // bit0: E_top = 0 while E_max > 0; bit1: both positive, LNBs > 10 hPa apart;
+  // bit2: the max LNB lies in the parcel's first layer
+  if (state.cond === 1) return (g & 2) !== 0;
+  if (state.cond === 2) return (g & 1) !== 0;
+  return (g & 4) !== 0;
 }
 function condPassPlayer(i){
   if (state.cond === 0) return true;
   const P = DATA.player, s = state.parcel;
-  const et = P["Etop"+s][i], em = P["Emax"+s][i];
-  if (state.cond === 1) return et > 0 && Math.abs(et - em) > 1;
-  if (state.cond === 2) return et === 0 && Math.abs(et - em) > 1;
-  if (state.cond === 3) return Math.abs(P["Ereach"+s][i] - em) > 1;
+  const g = P["g"+s][i];
+  if (state.cond === 1) return (g & 2) !== 0;
+  if (state.cond === 2) return (g & 1) !== 0;
+  if (state.cond === 3) return (g & 4) !== 0;
+  if (state.cond === 7) return P.genv[i] === 1;
   // signed gap: dv = VMAX(max) - VMAX(top)
   if (state.cond === 4) return P.Vtop[i] >= 0 && P.Vmax[i] >= 0 &&
                                P.Vmax[i] - P.Vtop[i] > 8;
@@ -310,7 +335,8 @@ function passMap(i, skip=""){
   if (skip !== "doy"  && !doyIn(DATA.map.doy[i])) return false;
   if (skip !== "hour" && !hourIn(DATA.map.hour[i])) return false;
   if (skip !== "year" && !yearIn(DATA.map.year[i])) return false;
-  if (skip !== "pi" && !piIn(DATA.map.Vtop[i], DATA.map.Vmax[i], DATA.map.Vreach[i]))
+  if (skip !== "pi" && !piIn(DATA.map.Vtop[i], DATA.map.Vmax[i],
+                             DATA.map.VtopE[i], DATA.map.VmaxE[i]))
     return false;
   return skip === "cond" || condPassMap(i);
 }
@@ -323,7 +349,7 @@ function passPlayer(i){
   if (state.cls >= 0 && cs[i] !== state.cls) return false;
   if (!posIn(P.lat[i], P.lon[i]) || !doyIn(P.doy[i]) ||
       !hourIn(P.hour[i]) || !yearIn(P.year[i])) return false;
-  if (!piIn(P.Vtop[i], P.Vmax[i], P.Vreach[i])) return false;
+  if (!piIn(P.Vtop[i], P.Vmax[i], P.VtopE[i], P.VmaxE[i])) return false;
   return condPassPlayer(i);
 }
 function pool(){
@@ -370,17 +396,27 @@ function drawScope(){
   // ghost trail then current
   const curves = DATA.player["curve"+state.parcel];
   const cls = DATA.player["c"+state.parcel];
+  // B and C start at their own pressure with their own buoyancy there;
+  // levels below the parcel are not part of the profile
+  const tracePath = (c, pn, idx) => {
+    let started = false;
+    if (pn !== "A" && DATA.player.pp[idx] > 0){
+      g.moveTo(xOf(DATA.player["bp"+pn][idx]), Y(DATA.player.pp[idx]));
+      started = true;
+    }
+    for (let j=0;j<NL;j++){
+      if (c[j] < CURVE_GAP) continue;
+      const x = xOf(c[j]), y = Y(PLV[j]);
+      if (started) g.lineTo(x,y); else { g.moveTo(x,y); started = true; }
+    }
+  };
   const drawCurve = (idx, alpha, lw) => {
     // clip the viewport, never the data: off-scale segments exit the frame
     g.save();
     g.beginPath(); g.rect(padL, padT, W-padL-padR, H-padT-padB); g.clip();
     g.strokeStyle = classColor(cls[idx]); g.globalAlpha = alpha; g.lineWidth = lw;
     g.beginPath();
-    const c = curves[idx];
-    for (let j=0;j<NL;j++){
-      const x = xOf(c[j]), y = Y(PLV[j]);
-      if (j===0) g.moveTo(x,y); else g.lineTo(x,y);
-    }
+    tracePath(curves[idx], state.parcel, idx);
     g.stroke(); g.restore();
   };
   state.trail.forEach((idx,k)=> drawCurve(idx, 0.05 + 0.10*k/Math.max(1,state.trail.length), 2));
@@ -397,14 +433,20 @@ function drawScope(){
       g.strokeStyle = classColor(ccls); g.globalAlpha = 0.5; g.lineWidth = 2;
       g.setLineDash([8,5]);
       g.beginPath();
-      for (let j=0;j<NL;j++){
-        const x = xOf(ccurve[j]), y = Y(PLV[j]);
-        if (j===0) g.moveTo(x,y); else g.lineTo(x,y);
-      }
+      tracePath(ccurve, comp, state.cur);
       g.stroke(); g.setLineDash([]); g.restore(); g.globalAlpha = 1;
     }
   }
   if (state.cur>=0) drawCurve(state.cur, 1, 4.5);
+  // where the parcel starts: a ring at its own pressure and buoyancy
+  if (state.cur>=0 && state.parcel !== "A" && DATA.player.pp[state.cur] > 0){
+    const xb = xOf(DATA.player["bp"+state.parcel][state.cur]);
+    if (xb >= padL && xb <= W-padR){
+      g.strokeStyle = classColor(cls[state.cur]); g.lineWidth = 3;
+      g.fillStyle = cvar("--panel");
+      g.beginPath(); g.arc(xb, Y(DATA.player.pp[state.cur]), 8, 0, 7); g.fill(); g.stroke();
+    }
+  }
   // outflow marker: the storm's outflow level is parcel C's max-work LNB
   // (this is the LNB that sets T_O in the PI formulas) -- always shown,
   // whichever parcel is selected
@@ -424,13 +466,12 @@ function drawScope(){
   // LNB gutter: one lane per convention; a dot at each convention's LNB
   if (state.cur>=0){
     const s = state.parcel, i = state.cur, Pl = DATA.player;
-    const lanes = [["T","Ltop"], ["M","Lmax"], ["R","Lreach"]];
-    const gx0 = W - padR + 24, lane = 34;
+    const lanes = [["T","Ltop"], ["M","Lmax"]];
+    const gx0 = W - padR + 34, lane = 44;
     g.font = "20px ui-monospace, Menlo, monospace"; g.textAlign = "center";
     lanes.forEach(([lab, key], k)=>{
       const x = gx0 + k*lane;
-      const col = cvar(CONVC[key.slice(1).replace("L","")] || "--ink2");
-      g.fillStyle = cvar(CONVC[["top","max","reach"][k]]);
+      g.fillStyle = cvar(CONVC[["top","max"][k]]);
       g.textBaseline = "bottom";
       g.fillText(lab, x, padT - 8);
       g.strokeStyle = cvar("--grid"); g.lineWidth = 1.2;
@@ -650,14 +691,14 @@ function drawYears(now){
 }
 
 // ---------- PI delta scatters (x = VMAX_top; y = VMAX_conv - VMAX_top) ----------
-const scatCaches = {scatmax: {key:"", cv:null}, scatreach: {key:"", cv:null}};
+const scatCaches = {scatmax: {key:"", cv:null}, scatenv: {key:"", cv:null}};
 let AXMAX = 0;
-function drawOneScatter(id, Vy, colv){
+function drawOneScatter(id, Vt, Vy, colv, xlabel){
   const [cv,g] = ctx2(id);
   const W=cv.width, H=cv.height, padL=64, padR=14, padT=14, padB=58;
   if (!AXMAX){
     let mx = 0;
-    for (const k of ["Vtop","Vmax","Vreach"])
+    for (const k of ["Vtop","Vmax","VtopE","VmaxE"])
       for (const v of DATA.map[k]) if (v > mx) mx = v;
     AXMAX = Math.ceil(mx/10)*10;
   }
@@ -665,7 +706,6 @@ function drawOneScatter(id, Vy, colv){
   const key = state.parcel+"|"+state.cls+"|"+state.cond+"|"+cvar("--bg")+"|"+
     JSON.stringify([state.selPos, state.selDoy, state.selHour, state.selYear]);
   if (key !== cache.key || !cache.cv){
-    const Vt = DATA.map.Vtop;
     // adaptive symmetric y-limit from the FILTERED deltas: the axis rescales
     // so no point is ever clipped or clamped
     let dmax = 0;
@@ -699,7 +739,7 @@ function drawOneScatter(id, Vy, colv){
       og.fillText((d>0?"+":"")+(step<1?d.toFixed(1):String(Math.round(d))), padL-6, Y(d));
     }
     og.textAlign="center";
-    og.fillText("VMAX(top) [m/s]", (padL+W-padR)/2, H-padB+30);
+    og.fillText(xlabel, (padL+W-padR)/2, H-padB+30);
     // zero reference line
     og.strokeStyle = cvar("--ink2"); og.globalAlpha = 0.5; og.lineWidth = 1.6;
     og.setLineDash([6,5]);
@@ -724,7 +764,7 @@ function drawOneScatter(id, Vy, colv){
   }
   g.clearRect(0,0,W,H);
   g.drawImage(cache.cv,0,0);
-  const which = id === "scatmax" ? "max" : "reach";
+  const which = id === "scatmax" ? "max" : "env";
   if (state.selPI && state.selPI.which === which){
     const S = state.selPI, YL = cache.YL;
     const X = v => padL + v/AXMAX*(W-padL-padR);
@@ -736,19 +776,21 @@ function drawOneScatter(id, Vy, colv){
   }
   if (state.cur>=0){
     const P = DATA.player, i = state.cur;
-    const vy = id === "scatmax" ? P.Vmax[i] : P.Vreach[i];
-    if (P.Vtop[i] >= 0 && vy >= 0){
+    const vx = which === "max" ? P.Vtop[i] : P.VtopE[i];
+    const vy = which === "max" ? P.Vmax[i] : P.VmaxE[i];
+    if (vx >= 0 && vy >= 0){
       const YL = cache.YL;
       const X = v => padL + v/AXMAX*(W-padL-padR);
       const Y = d => padT + (YL - d)/(2*YL)*(H-padT-padB);
       g.strokeStyle = cvar(colv); g.lineWidth = 3;
-      g.beginPath(); g.arc(X(P.Vtop[i]), Y(vy - P.Vtop[i]), 8, 0, 7); g.stroke();
+      g.beginPath(); g.arc(X(vx), Y(vy - vx), 8, 0, 7); g.stroke();
     }
   }
 }
 function drawScatter(){
-  drawOneScatter("scatmax", DATA.map.Vmax, "--c1");
-  drawOneScatter("scatreach", DATA.map.Vreach, "--c4");
+  drawOneScatter("scatmax", DATA.map.Vtop, DATA.map.Vmax, "--c1", "VMAX(top) [m/s]");
+  drawOneScatter("scatenv", DATA.map.VtopE, DATA.map.VmaxE, "--c4",
+                 "VMAX(top), cape_env [m/s]");
 }
 
 // ---------- readout ----------
@@ -762,13 +804,15 @@ function updateReadout(){
   const dt = new Date(Date.UTC(P.year[i],0,1) + (P.doy[i]-1)*864e5)
       .toISOString().slice(0,10);
   const et=P["Etop"+s][i], em=P["Emax"+s][i];
-  const er=P["Ereach"+s][i];
   const flip = em>0 && et===0;
   const hh = String(P.hour[i]).padStart(2,"0");
   const L = k => { const v=P[k+s][i]; return v>0 ? v.toFixed(0) : "–"; };
   const vt=P.Vtop[i], vm=P.Vmax[i];
   const dpi = (vt>=0 && vm>=0) ? Math.abs(vt-vm) : 0;
   const cc = k => cvar(CONVC[k]);
+  const pp = (s !== "A" && P.pp[i] > 0) ? P.pp[i].toFixed(1) : PLV[0].toFixed(0);
+  const pm = v => v < 0 ? "–" : v.toFixed(1);
+  const ve = (v, f) => v >= 0 ? v.toFixed(1) : (f === 4 ? "IFL=4" : (f === 2 ? "IFL=2" : "–"));
   el.innerHTML =
     `<div><span class="k">date</span><span>${dt} ${hh}Z</span></div>`+
     `<div><span class="k">pos</span><span>${fmtLat(P.lat[i])} ${fmtLon(P.lon[i])}</span></div>`+
@@ -777,7 +821,9 @@ function updateReadout(){
     `<div><span class="k">VMAX top/max</span><span class="${dpi>1?'flip':''}">${vt<0?(P.legfail[i]? "IFL=2 ⚠":"–"):vt.toFixed(1)} / ${vm<0?"–":vm.toFixed(1)} m/s</span></div>`+
     `<div><span class="k" style="color:${cc('top')}">E top</span><span class="${flip?'flip':''}">${et} J/kg @ ${L("Ltop")} hPa${flip?' ⚠':''}</span></div>`+
     `<div><span class="k" style="color:${cc('max')}">E max</span><span>${em} J/kg @ ${L("Lmax")} hPa</span></div>`+
-    `<div><span class="k" style="color:${cc('reach')}">E reach</span><span>${er} J/kg @ ${L("Lreach")} hPa</span></div>`;
+    `<div><span class="k">parcel pressure</span><span>${pp} hPa</span></div>`+
+    `<div><span class="k">PMIN top/max</span><span>${pm(P.Ptop[i])} / ${pm(P.Pmax[i])} hPa</span></div>`+
+    `<div><span class="k" style="color:${cc('env')}">VMAX cape_env top/max</span><span class="${P.genv[i]?'flip':''}">${ve(P.VtopE[i],P.IEtop[i])} / ${ve(P.VmaxE[i],P.IEmax[i])} m/s</span></div>`;
 }
 
 // ---------- chips ----------
@@ -843,7 +889,7 @@ let timer=null;
 function invalidate(){
   densKey = "";
   scatCaches.scatmax.key = "";
-  scatCaches.scatreach.key = "";
+  scatCaches.scatenv.key = "";
   for (const k in histCaches) delete histCaches[k];
 }
 function tickOnce(){
@@ -912,7 +958,7 @@ function buildSelRow(){
     mk(`year ${state.selYear.y}`, ()=> state.selYear = null);
   if (state.selPI){
     const S = state.selPI;
-    mk(`\u0394VMAX(${S.which}) @ top ${S.v.toFixed(0)}\u00b1${S.dv} \u00b7 `+
+    mk(`\u0394VMAX(${S.which === "env" ? "cape_env" : "max"}) @ top ${S.v.toFixed(0)}\u00b1${S.dv} \u00b7 `+
        `\u0394 ${S.d>=0?"+":""}${S.d.toFixed(1)}\u00b1${S.dd}`,
        ()=> state.selPI = null);
   }
@@ -926,7 +972,7 @@ function buildSelRow(){
     if (passMap(i)) m++;
   }
   // retained share of the parcel's population, with adaptive precision so
-  // tiny fractions stay visible (e.g. the 8 legacy failures ~ 0.020%)
+  // tiny fractions stay visible (e.g. the 4 non-convergent columns ~ 0.0008%)
   const pct = tot ? 100*m/tot : 0;
   const pctStr = pct === 0 ? "0" : (pct >= 0.1 ? pct.toFixed(1) : pct.toPrecision(2));
   const c = document.createElement("span");
@@ -942,14 +988,17 @@ function buildSelRow(){
 function condShares(){
   const n = DATA.map.lat.length, gp = DATA.map.gpi;
   const gv = DATA.map["g"+state.parcel];
-  const out = {1:0, 2:0, 3:0, 4:0, 5:0, 6:0};
+  const out = {1:0, 2:0, 3:0, 4:0, 5:0, 6:0, 7:0};
+  const ge = DATA.map.genv;
   let tot = 0;
   for (let i=0;i<n;i++){
     if (!passMap(i, "cond")) continue;
     tot++;
     const g = gv[i];
-    if ((g & 2) !== 0){ if ((g & 1) === 0) out[1]++; else out[2]++; }
+    if ((g & 2) !== 0) out[1]++;
+    if ((g & 1) !== 0) out[2]++;
     if ((g & 4) !== 0) out[3]++;
+    if (ge[i] === 1) out[7]++;
     const q = gp[i];
     if (q === 2) out[4]++; else if (q === 3) out[6]++; else if (q === 1) out[5]++;
   }
@@ -996,7 +1045,7 @@ document.getElementById("ring").addEventListener("click", e=>{
   state.selDoy = {d: Math.min(366, Math.max(1, Math.round(a/(2*Math.PI)*366)+1))};
   selChanged();
 });
-for (const id of ["scatmax","scatreach"]){
+for (const id of ["scatmax","scatenv"]){
   document.getElementById(id).addEventListener("click", e=>{
     const [cv] = ctx2(id);
     const [x,y] = evXY(cv, e);
@@ -1007,7 +1056,7 @@ for (const id of ["scatmax","scatreach"]){
     }
     const v = (x-padL)/(W-padL-padR)*AXMAX;
     const d = YL - (y-padT)/(H-padT-padB)*2*YL;
-    const which = id === "scatmax" ? "max" : "reach";
+    const which = id === "scatmax" ? "max" : "env";
     const S = state.selPI;
     if (S && S.which === which &&
         Math.abs(v - S.v) <= S.dv && Math.abs(d - S.d) <= S.dd){
@@ -1084,3 +1133,5 @@ decodeTables().then(() => {
   requestAnimationFrame(frame);
 });
 </script>
+</body>
+</html>
