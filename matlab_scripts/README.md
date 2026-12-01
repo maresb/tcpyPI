@@ -23,3 +23,17 @@ document the reference used by the original port. The old
 `reference_calculations.m` script requires external MERRA2 files and
 overwrites that dataset.
 
+## Smoke test
+
+From the repository root, install the locked interpreter and run the checks.
+
+```sh
+pixi install --locked -e octave
+pixi run --locked -e octave pc-min-octave
+```
+
+The standalone Octave env and five rounded historical profiles come from
+[fork PR #2](https://github.com/maresb/tcpyPI/pull/2). The driver also checks
+the published file’s digest and all four outputs on the Atlantic MDR profile.
+The lock contains conda-forge builds for Linux x86-64 and Intel and Apple
+Silicon macOS. The Python environments also support Windows.
