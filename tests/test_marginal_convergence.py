@@ -8,9 +8,15 @@ into a period-2 cycle (IFL=2). With CAPE defined as the maximum buoyancy work
 over all candidate levels of neutral buoyancy (see ``cape()``) these soundings
 converge.
 
+Since v1.5.0 CAPE also jumped whenever the parcel pressure crossed a sounding
+level, because the layer between the parcel and the first level above it was
+integrated as if the parcel had zero buoyancy at its own pressure. The Lake
+Victoria column cycles for that reason; it converges with that layer
+integrated from the parcel's own buoyancy.
+
 Two groups of soundings:
 
-- ``ERA5_NONCONVERGENT``: three ERA5 columns that return IFL=2 under v1.5.0 and
+- ``ERA5_NONCONVERGENT``: four ERA5 columns that return IFL=2 under v1.5.0 and
   converge here. They are stored as the original float32 reanalysis values so
   that the failing inputs are reproduced exactly. (ERA5 hourly data on pressure
   and single levels, Hersbach et al. 2020; contains modified Copernicus Climate
@@ -114,14 +120,40 @@ ERA5_NONCONVERGENT = {
             3.148892e-06, 3.468202e-06, 3.850648e-06,
         ],
     ),
+    # 2020-10-08 17Z, 0.25N 33.50E. The surface pressure is 884 hPa, so the
+    # levels from 1000 to 900 hPa are below the surface (extrapolated by ERA5).
+    "lake_victoria_2020": dict(
+        sst_K=300.88232, sp_Pa=88399.09,
+        t_K=[
+            304.60162, 303.14505, 301.6533, 300.12738, 298.57364, 297.08292,
+            294.66968, 292.60757, 291.6584, 289.90936, 288.02582, 283.76538,
+            279.37964, 275.15698, 270.87366, 266.2181, 262.14673, 257.4605,
+            251.14597, 243.12207, 233.44626, 227.20564, 220.38445, 212.86723,
+            205.10017, 198.11888, 194.38786, 206.66994, 207.99226, 216.1552,
+            221.7753, 234.89867, 235.42148, 243.19504, 257.84808, 258.13712,
+            266.58237,
+        ],
+        q=[
+            0.015497542, 0.015497392, 0.015497353, 0.01549749, 0.015497576,
+            0.014710791, 0.014526941, 0.012977917, 0.009337727, 0.008230185,
+            0.007589968, 0.0072264867, 0.006308103, 0.0053250417, 0.00406978,
+            0.0028365925, 0.0016924532, 0.0010165552, 0.0007196674,
+            0.0003813578, 6.382223e-05, 4.8127593e-05, 3.2456715e-05,
+            2.3549335e-05, 1.2281784e-05, 5.2111664e-06, 3.4798163e-06,
+            2.9446826e-06, 2.733762e-06, 2.6850082e-06, 2.7310707e-06,
+            2.8823242e-06, 2.9637529e-06, 3.0102317e-06, 3.2675498e-06,
+            3.4292566e-06, 3.8841704e-06,
+        ],
+    ),
 }
 # fmt: on
 
 # (VMAX, PMIN, TO, OTL) with outflow_source="cape_star"
 ERA5_EXPECTED = {
-    "central_pacific_1989": (57.3143310077059, 965.626752998607, 197.3420359182284, 115.58997176782583),
-    "south_pacific_1989": (64.8760702800525, 956.8857937844916, 198.04460042206804, 115.82666027248798),
-    "south_atlantic_2016": (84.41992474727184, 923.6426582327116, 196.64230211168802, 96.20262664235517),
+    "central_pacific_1989": (57.34608860710432, 965.5603528795147, 197.34256729381428, 115.58089671873046),
+    "south_pacific_1989": (65.03250742100127, 956.5078981071217, 198.04214439731135, 115.77012981589328),
+    "south_atlantic_2016": (84.45968557794296, 923.5281543565853, 196.64334055784974, 96.18615958400439),
+    "lake_victoria_2020": (78.8532578175507, 728.8409000400866, 204.79945855446022, 74.56880144964688),
 }
 
 
@@ -131,7 +163,7 @@ def era5_sounding(name):
     t_K = np.array(column["t_K"], dtype=np.float32).astype(np.float64)
     q = np.array(column["q"], dtype=np.float32).astype(np.float64)
     SSTC = float(np.float32(column["sst_K"])) - 273.15
-    # over the ocean the surface pressure is the mean sea level pressure
+    # the surface pressure stands in for the mean sea level pressure
     MSL = float(np.float32(column["sp_Pa"])) / 100.0
     TC = t_K - 273.15
     # specific humidity (kg/kg) to mixing ratio (g/kg)
@@ -219,10 +251,10 @@ def test_problematic_1995_profile_converges():
     # v1.5.0: VMAX=73.86048988, PMIN=938.23858789.
     vmax, pmin, ifl, to, otl = _run(PROFILE_PROBLEMATIC, SST_PROBLEMATIC, MSL_PROBLEMATIC)
     assert ifl == 1
-    np.testing.assert_allclose(vmax, 73.85846977323372, rtol=1e-12)
-    np.testing.assert_allclose(pmin, 938.2519050797385, rtol=1e-12)
-    np.testing.assert_allclose(to, 212.81593892507374, rtol=1e-12)
-    np.testing.assert_allclose(otl, 155.76519531352, rtol=1e-12)
+    np.testing.assert_allclose(vmax, 73.97035789313402, rtol=1e-12)
+    np.testing.assert_allclose(pmin, 937.9599573528975, rtol=1e-12)
+    np.testing.assert_allclose(to, 212.8097774698534, rtol=1e-12)
+    np.testing.assert_allclose(otl, 155.67999820040646, rtol=1e-12)
 
 
 def test_control_1995_profile_converges():
@@ -230,21 +262,21 @@ def test_control_1995_profile_converges():
     # v1.5.0: VMAX=68.62625534, PMIN=944.21522179.
     vmax, pmin, ifl, to, otl = _run(PROFILE_CONTROL, SST_CONTROL, MSL_CONTROL)
     assert ifl == 1
-    np.testing.assert_allclose(vmax, 68.62596947290982, rtol=1e-12)
-    np.testing.assert_allclose(pmin, 944.2189769778022, rtol=1e-12)
-    np.testing.assert_allclose(to, 214.2073045594327, rtol=1e-12)
-    np.testing.assert_allclose(otl, 160.33415935741337, rtol=1e-12)
+    np.testing.assert_allclose(vmax, 68.72124069158049, rtol=1e-12)
+    np.testing.assert_allclose(pmin, 943.9157025350381, rtol=1e-12)
+    np.testing.assert_allclose(to, 214.19613975626416, rtol=1e-12)
+    np.testing.assert_allclose(otl, 160.23306552213148, rtol=1e-12)
 
 
 def test_francine_issue77_profile_converges():
     # v1.4: bit-exact period-2 cycle at 950.653 <-> 951.279 hPa (IFL=2).
-    # v1.5.0 converges to these same values.
+    # v1.5.0: VMAX=83.36259390, PMIN=922.33308514.
     vmax, pmin, ifl, to, otl = _run(PROFILE_FRANCINE, SST_FRANCINE, MSL_FRANCINE)
     assert ifl == 1
-    np.testing.assert_allclose(vmax, 83.36259390473168, rtol=1e-12)
-    np.testing.assert_allclose(pmin, 922.333085143076, rtol=1e-12)
-    np.testing.assert_allclose(to, 206.16036013306234, rtol=1e-12)
-    np.testing.assert_allclose(otl, 116.42552411006615, rtol=1e-12)
+    np.testing.assert_allclose(vmax, 83.39032223982309, rtol=1e-12)
+    np.testing.assert_allclose(pmin, 922.2577658656031, rtol=1e-12)
+    np.testing.assert_allclose(to, 206.15627981261048, rtol=1e-12)
+    np.testing.assert_allclose(otl, 116.39659879636555, rtol=1e-12)
 
 
 def test_perturbed_marginal_profiles_converge():

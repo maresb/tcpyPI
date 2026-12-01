@@ -76,11 +76,12 @@ def test_cape_never_decreases_when_more_levels_are_retained(ptop):
     "SSTC, PP, expected",
     [
         (30.0, 1000.0, (6226.4908615276045, 195.36176459815547, 93.94117700922241)),
-        (30.0, 987.5, (6824.291725971572, 195.6649283427492, 92.42535828625385)),
+        (30.0, 975.0, (7443.678257046371, 195.97261290246283, 90.88693548768578)),
     ],
 )
 def test_single_buoyant_layer_matches_pcmin(SSTC, PP, expected):
-    # with one candidate level of neutral buoyancy the result is the v1.5.0 value
+    # with one candidate level of neutral buoyancy and the parcel on a sounding
+    # level, the result is the v1.5.0 value
     _, _, P, T, R = _profile_si()
     TP = utilities.T_Ctok(SSTC)
     out = cape(TP, utilities.rv(utilities.es_cc(SSTC), PP), PP, T, R, P)
@@ -96,7 +97,7 @@ def test_no_positive_work_flags_no_lnb():
     # above 350 hPa with IFLAG=1.
     TP, RP, PP, T, R, P = _boundary_layer_parcel()
     T = _cool_level(T, P, 350.0, 3.0)
-    T[(P < PP) & (P >= 400.0)] += 15.0
+    T[(P <= PP) & (P >= 400.0)] += 15.0
     CAPED, TOB, LNB, IFLAG = cape(TP, RP, PP, T, R, P)
     assert CAPED == 0 and IFLAG == 4
     assert np.isnan(TOB) and np.isnan(LNB)

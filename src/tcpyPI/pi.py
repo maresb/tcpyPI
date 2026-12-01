@@ -59,6 +59,15 @@ Revision History:
     - cape(): IFLAG=4 (no level of neutral buoyancy) is now also returned when no candidate has
       positive work. pcmin.m clamped these soundings to zero CAPE and reported TOB/LNB at the
       highest buoyant level (IFLAG=1).
+  Revised 12/1/2026 by B. Mares and D. Gilford (first-layer trapezoid):
+    - cape(): the layer between the parcel and JMIN is now integrated with the parcel's
+      buoyancy at its own pressure PP instead of zero buoyancy there, and JMIN and a zero
+      crossing below it are candidate levels of neutral buoyancy. CAPE is then continuous as
+      PP crosses a sounding level; since v1.5 it jumped there by the area under the lower end
+      of the layer above. The environment at PP is interpolated linearly in pressure, so the
+      level just below the parcel now enters CAPE (levels further below still do not). A
+      parcel that is buoyant only at JMIN, or only below it, now has the CAPE of that layer
+      instead of the pcmin.m value of zero.
 """
 # doctest: +ELLIPSIS
 
@@ -128,8 +137,12 @@ def cape(TP,RP,PP,T,R,P,ascent_flag=0,ptop=50,miss_handle=1):
             all candidate levels of neutral buoyancy, of the buoyancy work
             done on the parcel between its own level and the candidate. A
             candidate is a zero crossing from positive to negative buoyancy
-            above JMIN (interpolated linearly in pressure), or the top of the
-            profile if the parcel is still buoyant there.
+            above the parcel (interpolated linearly in pressure), or the top
+            of the profile if the parcel is still buoyant there. The work is
+            continuous in the parcel pressure PP: between PP and the first
+            level above it the buoyancy runs linearly from its value at PP,
+            where the environment is interpolated linearly in pressure from
+            the levels on either side of the parcel.
         - TOB : float
             Temperature at level of neutral buoyancy (K).
         - LNB : float
@@ -142,9 +155,8 @@ def cape(TP,RP,PP,T,R,P,ascent_flag=0,ptop=50,miss_handle=1):
             - ``0``: improper sounding/parcel
             - ``2``: did not converge
             - ``3``: missing values in input profile
-            - ``4``: no level of neutral buoyancy (no level strictly above
-              JMIN, the lowest level at or above the parcel, is buoyant, or
-              no candidate level has positive buoyancy work).
+            - ``4``: no level of neutral buoyancy (no level is at or above
+              the parcel, or no candidate level has positive buoyancy work).
               CAPED=0, and TOB and LNB are missing.
     """
     #
@@ -304,6 +316,25 @@ def cape(TP,RP,PP,T,R,P,ascent_flag=0,ptop=50,miss_handle=1):
             
 
     #
+    #   ***  Find the buoyancy of the parcel at its own pressure, PP  ***
+    #
+    # The parcel has not been lifted at PP, so its density temperature is that of
+    # (TP,RP). The environmental density temperature is interpolated linearly in
+    # pressure between the level below the parcel and JMIN. If there is no level
+    # below the parcel, it is held constant at its JMIN value.
+    TV_J=utilities.Trho(T[jmin],R[jmin],R[jmin])
+    if (jmin > 0):
+        DP=P[jmin-1]-P[jmin]
+        A=(PP-P[jmin])/DP
+        TV_PP=TV_J+A*(utilities.Trho(T[jmin-1],R[jmin-1],R[jmin-1])-TV_J)
+        T_BELOW=T[jmin-1]
+    else:
+        DP=1.0
+        TV_PP=TV_J
+        T_BELOW=T[jmin]
+    TVRDIF_PP=utilities.Trho(TP,RP,RP)-TV_PP
+
+    #
     #  ***  Begin loop to find Positive areas (PA) and Negative areas (NA) ***
     #                  ***  and CAPE from reversible ascent ***
     NA=0.0
@@ -312,35 +343,50 @@ def cape(TP,RP,PP,T,R,P,ascent_flag=0,ptop=50,miss_handle=1):
     #
     #   ***   Find area between parcel pressure and first level above it ***
     #
+    # pcmin.m takes the buoyancy at PP to be zero here. CAPE then jumps whenever PP
+    # crosses a sounding level, because the layer above that level loses the area
+    # under its lower end at once. With the buoyancy at PP, this layer is a
+    # trapezoid like every other layer and CAPE is continuous in PP.
     PMA=(PP+P[jmin])
-    PFAC=constants.RD*(PP-P[jmin])/PMA
-    PA0=PFAC*max([TVRDIF[jmin],0.0])
-    NA0=-PFAC*min([TVRDIF[jmin],0.0])
+    PFAC=constants.RD*(TVRDIF_PP+TVRDIF[jmin])*(PP-P[jmin])/PMA
+    PA0=max([PFAC,0.0])
+    NA0=-min([PFAC,0.0])
 
     #
     #   ***  Find the level of neutral buoyancy, INB, with the maximum buoyancy work  ***
     #
-    # A candidate INB is a buoyant level above JMIN whose next level is not buoyant
-    # (or the top of the profile). pcmin.m takes the HIGHEST candidate and integrates
-    # the signed buoyancy up to it, clamping the result at zero. That rule is a
-    # discontinuous function of the sounding: when a marginal level aloft changes
-    # sign, all of the negative area beneath it enters or leaves CAPE at once
-    # (GitHub issue #77). Here every candidate is evaluated with the same areas and
-    # the one with the MAXIMUM work is kept. The maximum is continuous in the
-    # buoyancy above JMIN even when the maximizing level changes, and it is the
-    # pcmin.m value whenever the highest candidate is also the best one.
+    # A candidate INB is a buoyant level whose next level is not buoyant (or the top
+    # of the profile). pcmin.m takes the HIGHEST candidate and integrates the signed
+    # buoyancy up to it, clamping the result at zero. That rule is a discontinuous
+    # function of the sounding: when a marginal level aloft changes sign, all of the
+    # negative area beneath it enters or leaves CAPE at once (GitHub issue #77). Here
+    # every candidate is evaluated with the same areas and the one with the MAXIMUM
+    # work is kept. The maximum is continuous in the buoyancy at every level even
+    # when the maximizing level changes, and it is the pcmin.m value whenever the
+    # highest candidate is also the best one.
     CAPED=0.0
     TOB=np.nan
     LNB=np.nan
-    for INB in range(jmin+1, nlvl, 1):
+
+    # candidate: the parcel is buoyant at PP and no longer buoyant at JMIN
+    if (TVRDIF_PP > 0) and (TVRDIF[jmin] <= 0):
+        PINB=(P[jmin]*TVRDIF_PP-PP*TVRDIF[jmin])/(TVRDIF_PP-TVRDIF[jmin])
+        W=constants.RD*TVRDIF_PP*(PP-PINB)/(PP+PINB)
+        if (W > CAPED):
+            CAPED=W
+            TOB=T[jmin]+(PINB-P[jmin])/DP*(T_BELOW-T[jmin])
+            LNB=PINB
+
+    for INB in range(jmin, nlvl, 1):
 
         #
         #   ***  Find positive and negative areas  ***
         #                  via E94, EQN. 6.3.6)
         #
-        PFAC=constants.RD*(TVRDIF[INB]+TVRDIF[INB-1])*(P[INB-1]-P[INB])/(P[INB]+P[INB-1])
-        PA=PA+max([PFAC,0.0])
-        NA=NA-min([PFAC,0.0])
+        if (INB > jmin):
+            PFAC=constants.RD*(TVRDIF[INB]+TVRDIF[INB-1])*(P[INB-1]-P[INB])/(P[INB]+P[INB-1])
+            PA=PA+max([PFAC,0.0])
+            NA=NA-min([PFAC,0.0])
 
         # is this level a candidate level of neutral buoyancy?
         if (TVRDIF[INB] > 0) and ((INB == nlvl-1) or (TVRDIF[INB+1] <= 0)):
@@ -866,11 +912,11 @@ def pi(
         >>> R = level_data[:, 2]
         >>> VMAX, PMIN, IFL, TO, OTL = pi(SSTC, MSL, P, TC, R)
         >>> print(f"VMAX: {VMAX}\nPMIN: {PMIN}\nIFL: {IFL}\nTO: {TO}\nOTL: {OTL}")
-        VMAX: 82.1713...
-        PMIN: 902.6358...
+        VMAX: 82.1959...
+        PMIN: 902.4389...
         IFL: 1
-        TO: 197.1080...
-        OTL: 85.2099...
+        TO: 197.1137...
+        OTL: 85.1811...
 
     Exceptional cases:
         - SST is missing, e.g. over land
@@ -889,7 +935,7 @@ def pi(
 
         - Mixing ratios contain a nan
             >>> pi(SSTC, MSL, P, TC, R + nan_in_levels)
-            (82.1713..., 902.6358..., 1, 197.1080..., 85.2099...)
+            (82.1959..., 902.4389..., 1, 197.1137..., 85.1811...)
     """
     if outflow_source == "cape_star":
         outflow_source_flag = 0
