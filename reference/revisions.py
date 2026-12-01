@@ -28,8 +28,10 @@ def replace_once(code, old, new):
 
 def load_revision(directory, name):
     """Use native sources; only diagnostics named stop_02 and matched edit PI."""
-    revision = REVISIONS.get(name, REVISIONS["main"])
-    package = Path(directory) / ("study_" + name)
+    revision = REVISIONS["main" if name in ("stop_02", "matched") else name]
+    # A full run loads each revision in two separate temporary directories.
+    # Give each package its own module-cache entry and source path.
+    package = Path(directory) / f"study_{Path(directory).name}_{name}"
     package.mkdir()
     for path in git("ls-tree", "-r", "--name-only", revision, "src/tcpyPI").decode().splitlines():
         content = git("show", f"{revision}:{path}")

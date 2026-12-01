@@ -36,7 +36,7 @@ def interpreter():
     return exe, dict(os.environ, OCTAVE_HOME=prefix, OPENBLAS_NUM_THREADS="1")
 
 
-def evaluate(profiles, jobs=1, source=REFERENCE):
+def evaluate(profiles, jobs=1, source=REFERENCE, extra=0):
     """Return one native [PMIN, VMAX, TO, IFL] row per input, in order."""
     if digest(REFERENCE) != DIGEST:
         raise ValueError("MIT pcmin.m checksum mismatch")
@@ -62,6 +62,7 @@ def evaluate(profiles, jobs=1, source=REFERENCE):
                 str(inp),
                 str(out),
                 source.stem,
+                str(extra),
             ]
             try:
                 subprocess.run(
@@ -81,7 +82,7 @@ def evaluate(profiles, jobs=1, source=REFERENCE):
                 raise RuntimeError(
                     f"Octave timed out on rows {start}:{start + len(block)}"
                 ) from exc
-            return np.fromfile(out, dtype="<f8").reshape(len(block), 4)
+            return np.fromfile(out, dtype="<f8").reshape(len(block), 4 + extra)
 
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         return np.concatenate(list(pool.map(batch, range(0, count, 256))))

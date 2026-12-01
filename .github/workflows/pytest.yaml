@@ -52,11 +52,16 @@ jobs:
 
     steps:
     - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
 
     - uses: prefix-dev/setup-pixi@v0.9.1
       with:
-        environments: octave
+        environments: octave test-xarray-latest
 
     - name: Validate both MATLAB references under Octave
       run: |
         pixi run -e octave pc-min-octave
+
+    - name: Compare Python and Octave on parcel and PI regressions
+      run: pixi run --locked -e test-xarray-latest reference-parity

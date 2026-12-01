@@ -81,6 +81,9 @@ numpy = "==1.19.5"
 xarray = "*"
 h5netcdf = "*"
 
+[tool.pixi.feature.xarray.tasks]
+reference-parity = "python reference/focused.py"
+
 [tool.pixi.feature.notebook.dependencies]
 ipykernel = "*"
 
