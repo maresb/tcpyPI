@@ -73,19 +73,22 @@ The weighted geometric mean puts an interior crossing at lower pressure than the
 mean. A launch between levels can also change the endpoints themselves, and a different
 winning layer can give a different $T_O$. \codeat{335}{Crossing calculation}.
 
-\begin{center}
-\begin{tabular}{@{}lll@{}}
-\toprule
-Where the layer starts & Lower endpoint $(p_a,b_a,T_a)$ & Upper endpoint $(p_b,b_b,T_b)$\\
-\midrule
-Parcel launch & $(p_p,b_p,T_p)$ & $(P_J,b_J,T_J)$\\
-Sounding level $k$ & $(P_k,b_k,T_k)$ & $(P_{k+1},b_{k+1},T_{k+1})$\\
-\bottomrule
-\end{tabular}
-\end{center}
-In the first row $T_p$ denotes the environmental temperature at launch. The parcel's
-own temperature is a separate input, \cd{TP}. Either row can supply a whole trapezoid
-or the triangle below a crossing.
+For the launch layer take $(p_a,b_a,T_a)=(p_p,b_p,T_p)$ and
+$(p_b,b_b,T_b)=(P_J,b_J,T_J)$, with $T_p$ the environment at launch.
+Aloft, $a$ and $b$ are consecutive sounding levels.
+
+\heading{Peak ordering in the original \#8}
+Let $W^*$ and $S_b$ be the cumulative work at a crossing and at the upper endpoint.
+With $u=D/2$, the original \#8 uses $\tanh(fu)$ and $\tanh u$ for the partial and whole
+layer half-depths. Since $b_b=b_a(1-1/f)$ and $\tanh(fu)>f\tanh u$ by strict concavity,
+\[
+ W^*-S_b
+ =\Rd b_a\bigl[\tanh(fu)-(2-1/f)\tanh u\bigr]
+ >\Rd b_a\,\frac{(1-f)^2}{f}\tanh u>0
+ \qquad (0<f<1,\ D>0).
+\]
+Log interpolation alone puts the peak above the upper endpoint in work for any layer
+spacing. Exact depth also gives the difference its signed-area interpretation.
 
 \newpage
 \heading{3\quad Work over a whole layer or up to a crossing}
