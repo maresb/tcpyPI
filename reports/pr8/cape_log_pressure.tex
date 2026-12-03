@@ -1,7 +1,8 @@
 \documentclass[11pt,a4paper]{article}
 \usepackage[margin=23mm,top=21mm,bottom=20mm,headheight=14pt]{geometry}
 \usepackage[T1]{fontenc}
-\usepackage{lmodern,amsmath,booktabs,tabularx,xcolor,fancyhdr,tikz}
+\usepackage{lmodern,amsmath,booktabs,tabularx,xcolor,fancyhdr,tikz,graphicx,lscape}
+\graphicspath{{reports/pr8/}}
 \usepackage[colorlinks=true,linkcolor=ink,urlcolor=ink]{hyperref}
 \definecolor{ink}{HTML}{183C48}
 \definecolor{positive}{HTML}{226984}
@@ -187,35 +188,35 @@ reevaluated as pressure changes. On the same sounding the maximum wind rises fro
 82.196 to 82.440 m/s, and minimum central pressure falls from 902.439 to 901.632 hPa.
 
 \heading{6\quad Differences across soundings}
-The table compares the new calculation with merged \#96 on the 569,478 ERA5 columns used
-in the original PR. The warm-ocean subset has SST $\ge26^\circ$C and surface pressure
-$\ge1000$ hPa. Differences are new minus old, restricted to columns with PI flag 1 in both
-runs. Surface pressure serves as mean sea-level pressure in this sample.
+The table and the scatter plot on page~\pageref{fig:paired} compare the default saturated-parcel
+outflow (\cd{cape_star}) with merged \#96 on the 569,478 ERA5 columns used in the original
+PR. The warm-ocean subset has SST $\ge26^\circ$C and surface pressure $\ge1000$ hPa.
+Differences are new minus old, restricted to columns with PI flag 1 in both runs.
+Surface pressure serves as mean sea-level pressure in this sample.
 \href{https://github.com/maresb/tcpyPI/tree/fd5800f/era5_analysis}{Sampling and comparison scripts}.
 
 \begin{center}
-\begin{tabular}{@{}llrrrr@{}}
+\begin{tabular}{@{}lrrrr@{}}
 \toprule
-Outflow & Sample & Columns & Mean $\Delta V$ & Range $\Delta V$ & Mean $\Delta p_{\min}$\\
- & & & (m/s) & (m/s) & (hPa)\\
+Sample & Columns & Mean $\Delta V$ & Range $\Delta V$ & Mean $\Delta p_{\min}$\\
+ & & (m/s) & (m/s) & (hPa)\\
 \midrule
-\cd{cape_star} & All        & 476,102 & $+0.068$ & $[-0.86,+3.56]$ & $-0.205$\\
-               & Warm ocean & 184,856 & $+0.149$ & $[-0.13,+0.52]$ & $-0.491$\\
-\cd{cape_env}  & All        & 475,888 & $+0.067$ & $[-10.31,+15.99]$ & $-0.200$\\
-               & Warm ocean & 184,742 & $+0.152$ & $[-10.31,+15.99]$ & $-0.490$\\
+All        & 476,102 & $+0.068$ & $[-0.86,+3.56]$ & $-0.205$\\
+Warm ocean & 184,856 & $+0.149$ & $[-0.13,+0.52]$ & $-0.491$\\
 \bottomrule
 \end{tabular}
 \end{center}
-All default-outflow flags agree. With \cd{cape_env}, one column moves from flag 4 to 1.
-Both versions have zero pressure-iteration failures in either mode. Relative to the
-interpolation-only PR, exact integration adds $0.079$ m/s to the mean default wind in
-the warm-ocean subset and lowers mean central pressure by $0.265$ hPa.
+All PI flags agree across the ERA5 sample. Neither revision returns a convergence failure.
+Ten wind estimates change by more than 0.5 m/s, five by more than 1 m/s.
+Of the 456,128 pairs with finite outflow, fourteen shift by more than 50 hPa.
+The bands in the outflow-pressure panel return toward zero near sounding levels,
+where the arithmetic and geometric crossing pressures coincide at a layer endpoint.
 
-The tracked MERRA-2 sample illustrates how a small change in work can select a different
-outflow. In January at $7.5^\circ$N, $172.5^\circ$E, \cd{cape_env} moves from 409.1 to
-122.9 hPa at convergence. Its outflow temperature falls from 260.4 to 197.0 K and wind
-rises from 73.02 to 86.59 m/s. All PI flags agree across the 126,144 tracked columns
-in both modes.
+Relative to the interpolation-only PR, exact integration adds $0.079$ m/s to the mean
+wind in the warm-ocean subset and lowers mean central pressure by $0.265$ hPa.
+On the 126,144 tracked MERRA-2 columns all flags agree. Among the 54,596 successful
+PI pairs, wind changes by $-0.10$ to $+0.65$ m/s and minimum pressure by $-2.10$ to
+$+0.13$ hPa relative to merged \#96.
 
 \heading{Reproducing the layer calculation}
 The analytic tests prescribe a dry parcel with buoyancy linear in $\ln(p_p/p)$. They
@@ -223,4 +224,13 @@ compare \cd{cape()} with the antiderivative before and after inserting a soundin
 including at the zero. A second profile has inhibition below its positive lobe and
 checks the cumulative signed work. The sample tests recompute both tracked output files
 with their existing tolerances. \href{https://github.com/maresb/tcpyPI/blob/df0d43b8b59366e01c5e37593406f5a7a0b18a4b/tests/test_cape_log_pressure.py}{Analytic tests}.
+
+\begin{landscape}
+\thispagestyle{empty}
+\pdfpageattr{/Rotate 90}
+\phantomsection\label{fig:paired}
+\vspace*{\fill}
+\noindent\includegraphics[width=\linewidth]{pi_before_after.png}
+\vspace*{\fill}
+\end{landscape}
 \end{document}
