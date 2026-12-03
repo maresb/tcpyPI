@@ -80,6 +80,18 @@ def plot(before, after, output):
             va="top",
             color=ink,
         )
+        if field in (3, 4):
+            extreme = np.argmax(np.abs(delta))
+            paired.annotate(
+                f"{delta[extreme]:+.1f} {unit}",
+                xy=(x[extreme], y[extreme]),
+                xytext=(-10, -17),
+                textcoords="offset points",
+                ha="right",
+                color=orange,
+                fontsize=8,
+                arrowprops={"arrowstyle": "-", "color": orange, "lw": 0.8},
+            )
         zoom.scatter(x[~outside], delta[~outside], s=2, linewidths=0, color=blue, alpha=0.16)
         zoom.axhline(0, linestyle="--", color="#6c7577", linewidth=0.8)
         zoom.set(ylim=window, yticks=ticks, xlabel=f"Before ({unit})")

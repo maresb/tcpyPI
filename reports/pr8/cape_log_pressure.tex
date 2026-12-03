@@ -209,6 +209,10 @@ Warm ocean & 184,856 & $+0.149$ & $[-0.13,+0.52]$ & $-0.491$\\
 All PI flags agree across the ERA5 sample. Neither revision returns a convergence failure.
 Ten wind estimates change by more than 0.5 m/s, five by more than 1 m/s.
 Of the 456,128 pairs with finite outflow, fourteen shift by more than 50 hPa.
+In each of the fourteen the two leading candidates were within 0.44 $\unitwork$ on
+merged \#96, and the final saturated parcel was launched at 1000 hPa in both runs.
+Eleven switched winners with log interpolation alone and three more with exact depth.
+All fourteen have SST below 25$^\circ$C.
 The bands in the outflow-pressure panel return toward zero near sounding levels,
 where the arithmetic and geometric crossing pressures coincide at a layer endpoint.
 
@@ -230,7 +234,28 @@ with their existing tolerances. \href{https://github.com/maresb/tcpyPI/blob/df0d
 \pdfpageattr{/Rotate 90}
 \phantomsection\label{fig:paired}
 \vspace*{\fill}
-\noindent\includegraphics[width=\linewidth]{pi_before_after.png}
+\noindent\makebox[\linewidth]{\includegraphics[width=0.90\linewidth]{pi_before_after.png}}\par\smallskip
+\noindent\begin{minipage}[t]{0.54\linewidth}\small
+\textbf{The largest temperature change.} On 13 September 1980 at 08 UTC
+($17.5^\circ$S, $98.25^\circ$E), the two leading outflows are separated by 490 hPa.
+The deeper candidate overtakes the shallower one by $0.017\ \unitwork$ with exact depth.
+CAPE rises from 809.103 to 809.319 $\unitwork$. The winning outflow cools from 281.70 to
+209.13 K, and maximum wind rises from 22.17 to 25.74 m/s. The largest pressure shift
+belongs to a different sounding, from 826.3 to 282.9 hPa.
+\end{minipage}\hfill
+\begin{minipage}[t]{0.43\linewidth}\small
+\textbf{Candidate work at the same 1000 hPa launch}\\[3pt]
+\begin{tabular}{@{}lrr@{}}
+\toprule
+& Near 653 hPa & Near 163 hPa\\
+Revision & ($\unitwork$) & ($\unitwork$)\\
+\midrule
+Merged \#96 & \textbf{809.103} & 808.999\\
+Original \#8 & \textbf{809.194} & 809.157\\
+Exact depth & 809.302 & \textbf{809.319}\\
+\bottomrule
+\end{tabular}
+\end{minipage}
 \vspace*{\fill}
 \end{landscape}
 \end{document}
