@@ -2,6 +2,8 @@
 \usepackage[margin=23mm,top=21mm,bottom=20mm,headheight=14pt]{geometry}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern,amsmath,booktabs,tabularx,xcolor,fancyhdr,tikz,graphicx,lscape}
+\usepackage{pgfplotstable}
+\pgfplotsset{compat=1.18}
 \graphicspath{{reports/pr8/}}
 \usepackage[colorlinks=true,linkcolor=ink,urlcolor=ink]{hyperref}
 \definecolor{ink}{HTML}{183C48}
@@ -23,7 +25,7 @@
 \newcommand{\codeat}[2]{\href{https://github.com/maresb/tcpyPI/blob/b033b43700e64cfca009af0f9dfeb96cda82e59a/src/tcpyPI/pi.py\#L#1}{#2}}
 
 \begin{document}
-{\small\sffamily\color{ink}3 December 2026\par}
+{\small\sffamily\color{ink}4 December 2026\par}
 {\LARGE\sffamily\bfseries\color{ink}CAPE in log pressure\par}
 {\large From a sounding to its level of neutral buoyancy\par}
 \medskip{\color{ink}\hrule height 0.8pt}\medskip
@@ -229,6 +231,165 @@ including at the zero. A second profile has inhibition below its positive lobe a
 checks the cumulative signed work. The sample tests recompute both tracked output files
 with their existing tolerances. \href{https://github.com/maresb/tcpyPI/blob/df0d43b8b59366e01c5e37593406f5a7a0b18a4b/tests/test_cape_log_pressure.py}{Analytic tests}.
 
+\newpage
+\phantomsection\label{sec:sst-switch}
+\heading{7\quad A jump in the saturated parcel's outflow temperature}
+Take the ERA5 sounding at $17.5^\circ$S, $98.25^\circ$E on 13 September 1980 at 08 UTC.
+Hold the air profile and surface pressure fixed and run \cd{pi()} with \cd{cape_star},
+varying only the sea surface temperature by $\delta T_s$ from its recorded value of
+$24.1784912^\circ$C. These offsets probe numerical sensitivity. Every run uses exact log-pressure work. The saturated parcel
+launches at 1000 hPa throughout this interval.
+
+\begin{center}
+% Observed SST. Within each layer z = ln(p_lower/p)/D; sample at quarters and zeros.
+% W(z) = W_lower + Rd D z [b_lower + z (b_upper - b_lower)/2].
+\pgfplotstableread{
+p b W
+700.000  3.67223 772.8299
+ 687.151  2.68908 789.7445
+ 674.537  1.70594 801.4309
+ 662.155  0.72279 807.8889
+ 653.197  0.00000 809.3018
+ 650.000 -0.26035 809.1185
+ 637.122 -0.33676 807.4036
+ 624.500 -0.41317 805.2499
+ 612.127 -0.48959 802.6572
+ 600.000 -0.56600 799.6256
+ 587.089 -0.54047 796.1713
+ 574.456 -0.51495 792.8763
+ 562.095 -0.48942 789.7407
+ 550.000 -0.46390 786.7645
+ 537.050 -0.51374 783.4212
+ 524.404 -0.56359 779.7371
+ 512.057 -0.61343 775.7120
+ 500.000 -0.66328 771.3460
+ 487.002 -0.79539 765.8317
+ 474.342 -0.92750 759.3187
+ 462.011 -1.05961 751.8067
+ 450.000 -1.19172 743.2959
+ 436.943 -0.76069 735.0449
+ 424.264 -0.32966 730.4370
+ 414.816  0.00000 729.3715
+ 411.953  0.10138 729.4723
+ 400.000  0.53241 732.1507
+ 386.867  0.43148 736.7688
+ 374.166  0.33054 740.4197
+ 361.881  0.22961 743.1035
+ 350.000  0.12868 744.8201
+ 336.768  0.06241 745.8770
+ 324.765  0.00000 746.2021
+ 324.037 -0.00386 746.2008
+ 311.787 -0.07012 745.7916
+ 300.000 -0.13639 744.6494
+ 291.287  0.00000 744.0725
+ 286.633  0.07454 744.2448
+ 273.861  0.28546 746.5998
+ 261.659  0.49639 751.7145
+ 250.000  0.70732 759.5888
+ 243.501  0.61854 764.6010
+ 237.171  0.52977 768.9420
+ 231.005  0.44099 772.6117
+ 225.000  0.35221 775.6103
+ 218.471  0.38034 778.7061
+ 212.132  0.40847 782.0397
+ 205.977  0.43660 785.6110
+ 200.000  0.46473 789.4201
+ 193.434  0.44241 793.7663
+ 187.083  0.42008 797.8986
+ 180.941  0.39776 801.8170
+ 175.000  0.37544 805.5214
+ 168.384  0.17016 808.5391
+ 163.090  0.00000 809.3192
+ 162.019 -0.03512 809.2860
+ 155.893 -0.24040 807.7621
+ 150.000 -0.44567 803.9675
+}\switchprofile
+\pgfplotsset{
+  switch axis/.style={scale only axis,width=6.1cm,height=3.65cm,
+    tick align=outside, tick label style={font=\footnotesize},
+    label style={font=\small},title style={font=\small\bfseries},
+    axis line style={black!55},tick style={black!55},enlargelimits=false},
+  profile axis/.style={switch axis,y dir=reverse,ymin=150,ymax=700,
+    ytick={150,225,325,500,700},yticklabels={150,225,325,500,700},minor y tick num=0},
+  sst axis/.style={switch axis,xmin=-100,xmax=0,xtick={-100,-75,-50,-25,0},
+    xlabel={SST offset $\delta T_s$ ($\mu$K)}},
+  winner/.style={no marks,line width=1.6pt},
+  candidate/.style={only marks,mark=*,mark size=2.2pt},
+}
+\begin{tikzpicture}[font=\footnotesize]
+  \begin{axis}[ymode=log,profile axis,at={(0,6cm)},anchor=south west,title={Buoyancy at the recorded SST},
+      xmin=-1.6,xmax=4,xtick={-1,0,1,2,3,4},xlabel={$b$ (K)},ylabel={Pressure (hPa)}]
+    \addplot[fill=positive!24,draw=none] table[x expr={max(0,\thisrow{b})},y=p]
+      {\switchprofile} -- (axis cs:0,150) -- (axis cs:0,700) -- cycle;
+    \addplot[fill=negative!27,draw=none] table[x expr={min(0,\thisrow{b})},y=p]
+      {\switchprofile} -- (axis cs:0,150) -- (axis cs:0,700) -- cycle;
+    \draw[black!55] (axis cs:0,150) -- (axis cs:0,700);
+    \addplot[ink,thick,no marks] table[x=b,y=p] {\switchprofile};
+    \addplot[candidate,positive] coordinates {(0,653.197)};
+    \addplot[candidate,black!55] coordinates {(0,324.765)};
+    \addplot[candidate,negative] coordinates {(0,163.090)};
+  \end{axis}
+  \begin{axis}[ymode=log,profile axis,at={(7.95cm,6cm)},anchor=south west,title={Work along the same ascent},
+      xmin=718,xmax=826,xtick={725,750,775,800,825},xlabel={Cumulative $W$ ($\unitwork$)}]
+    \addplot[ink,thick,no marks] table[x=W,y=p] {\switchprofile};
+    \addplot[candidate,positive] coordinates {(809.302,653.197)};
+    \addplot[candidate,black!55] coordinates {(746.202,324.765)};
+    \addplot[candidate,negative] coordinates {(809.319,163.090)};
+    \node[positive,anchor=east] at (axis cs:797,618) {shallow};
+    \node[black!65,anchor=west] at (axis cs:748,325) {middle};
+    \node[negative,anchor=east] at (axis cs:807,163) {deep};
+  \end{axis}
+  % Subtract 809 in the coordinates to preserve precision in pgfplots.
+  % Tick labels restore the full work in J/kg.
+  \begin{axis}[sst axis,at={(0,0)},anchor=south west,title={Work at the two leading peaks},
+      ymin=.21,ymax=.33,ytick={.22,.25,.28,.31},yticklabels={809.22,809.25,809.28,809.31},
+      ylabel={$W_c$ ($\unitwork$)}]
+    \draw[black!50,densely dotted] (axis cs:-20.796,.21) -- (axis cs:-20.796,.33);
+    \addplot[negative!70,dashed,no marks] coordinates
+      {(-100,.219579) (-75,.244489) (-50,.269400) (-25,.294312) (-20.796,.298501)};
+    \addplot[positive!70,dashed,no marks] coordinates
+      {(-20.796,.298501) (-10,.300227) (0,.301825)};
+    \addplot[positive,winner] coordinates
+      {(-100,.285841) (-75,.289837) (-50,.293833) (-25,.297829) (-20.796,.298501)};
+    \addplot[negative,winner] coordinates {(-20.796,.298501) (-10,.309259) (0,.319223)};
+    \node[anchor=north east] at (axis cs:-20.796,.33) {tie};
+    \node[positive,anchor=south west] at (axis cs:-99,.287) {shallow};
+    \node[negative,anchor=south east] at (axis cs:-67,.250) {deep};
+  \end{axis}
+  \begin{axis}[sst axis,at={(7.95cm,0)},anchor=south west,title={Temperature of the selected outflow},
+      ymin=195,ymax=295,ytick={210,230,250,270,290},ylabel={$T_O$ (K)}]
+    \draw[black!50,densely dotted] (axis cs:-20.796,195) -- (axis cs:-20.796,295);
+    \addplot[positive,winner] coordinates {(-100,281.70478) (-20.796,281.70481)};
+    \addplot[negative,winner] coordinates {(-20.796,209.13133) (0,209.13083)};
+    \node[positive,anchor=north west] at (axis cs:-99,281.7) {653 hPa};
+    \node[negative,anchor=south] at (axis cs:-11,209.1) {163 hPa};
+  \end{axis}
+\end{tikzpicture}
+\end{center}
+
+Dots mark the three local maxima of $W$ where buoyancy changes from positive to negative
+during ascent. Between the shallow and deep peaks, buoyant layers contribute
+$+82.077\ \unitwork$ and negatively buoyant layers contribute $-82.060\ \unitwork$ at
+the recorded SST. Their sum gives the deep peak its $0.017\ \unitwork$ lead.
+The middle peak reaches only $746.202\ \unitwork$.
+
+\begin{center}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+SST offset & $\mathrm{CAPE}^*$ ($\unitwork$) & Outflow (hPa) & $T_O$ (K) & $V_{\max}$ (m/s)\\
+\midrule
+$-0.000100$ K & 809.286 & 653.199 & 281.705 & 22.175\\
+Recorded SST  & 809.319 & 163.090 & 209.131 & 25.737\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The deep candidate gains work faster as the sea warms. The two tie at
+$\delta T_s\simeq -20.8\,\mu$K. The thick segments trace the larger work,
+$\mathrm{CAPE}^*=\max_c W_c$, which is continuous across the tie.
+The temperature is read at the winning crossing. It falls by 72.6 K when the winner
+switches, raising $V_{\max}$ by 3.56 m/s. The pressure iteration converges on both sides (PI flag 1).
+
 \begin{landscape}
 \thispagestyle{empty}
 \pdfpageattr{/Rotate 90}
@@ -238,8 +399,8 @@ with their existing tolerances. \href{https://github.com/maresb/tcpyPI/blob/df0d
 \noindent\begin{minipage}[t]{0.54\linewidth}\small
 \textbf{The largest temperature change.} On 13 September 1980 at 08 UTC
 ($17.5^\circ$S, $98.25^\circ$E), the two leading outflows are separated by 490 hPa.
-The deeper candidate overtakes the shallower one by $0.017\ \unitwork$ with exact depth.
-CAPE rises from 809.103 to 809.319 $\unitwork$. The winning outflow cools from 281.70 to
+At the recorded SST (page~\pageref{sec:sst-switch}), exact depth gives the deep candidate a
+$0.017\ \unitwork$ lead. Going from merged \#96 to exact depth, CAPE rises from 809.103 to 809.319 $\unitwork$. The winning outflow cools from 281.70 to
 209.13 K, and maximum wind rises from 22.17 to 25.74 m/s. The largest pressure shift
 belongs to a different sounding, from 826.3 to 282.9 hPa.
 \end{minipage}\hfill
