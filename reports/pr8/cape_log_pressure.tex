@@ -1,0 +1,223 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=23mm,top=21mm,bottom=20mm,headheight=14pt]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,amsmath,booktabs,tabularx,xcolor,fancyhdr,tikz}
+\usepackage[colorlinks=true,linkcolor=ink,urlcolor=ink]{hyperref}
+\definecolor{ink}{HTML}{183C48}
+\definecolor{positive}{HTML}{226984}
+\definecolor{negative}{HTML}{A34B26}
+\hypersetup{pdftitle={CAPE in log pressure},pdfsubject={Layer interpolation and exact buoyancy work in tcpyPI}}
+\pagestyle{fancy}\fancyhf{}
+\lhead{\small\sffamily\color{ink}Tropical cyclone potential intensity}
+\rhead{\small\sffamily\color{ink}Code and equations}
+\rfoot{\small\sffamily\thepage}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\newcommand{\heading}[1]{\par\medskip{\large\sffamily\bfseries\color{ink}#1\par}\smallskip}
+\newcommand{\cd}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\Rd}{R_{\mathrm d}}
+\newcommand{\unitwork}{\mathrm{J\,kg^{-1}}}
+\newcommand{\base}{\href{https://github.com/dgilford/tcpyPI/blob/693875f8b0a505ce3599dfe6e6b474ce6d7ba813/src/tcpyPI/pi.py\#L309-L404}{\texttt{693875f}}}
+\newcommand{\oldpr}{\href{https://github.com/maresb/tcpyPI/blob/095c7b3a9d549739c7dc00d4e49b6b3c9a1b911b/src/tcpyPI/pi.py}{\texttt{095c7b3}}}
+\newcommand{\codeat}[2]{\href{https://github.com/maresb/tcpyPI/blob/b033b43700e64cfca009af0f9dfeb96cda82e59a/src/tcpyPI/pi.py\#L#1}{#2}}
+
+\begin{document}
+{\small\sffamily\color{ink}3 December 2026\par}
+{\LARGE\sffamily\bfseries\color{ink}CAPE in log pressure\par}
+{\large From a sounding to its level of neutral buoyancy\par}
+\medskip{\color{ink}\hrule height 0.8pt}\medskip
+
+Buoyancy does positive work on a rising parcel where its density temperature exceeds the environment's.
+The signed work of ascent is $\Rd\int b\,\mathrm d\ln p$, integrated from the upper pressure
+to the lower, with $b=T_{\rho,\mathrm{parcel}}-T_{\rho,\mathrm{env}}$ in kelvin.
+A sounding gives $b$ at discrete levels. The interpolation between those levels determines
+both where $b$ vanishes and how much work the parcel has gained there.
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Revision & Interpolation coordinate & Depth used for a layer $p_a\ge p_b$\\
+\midrule
+Merged \href{https://github.com/dgilford/tcpyPI/pull/96}{\#96} (\base) & $p$ & $2(p_a-p_b)/(p_a+p_b)$\\
+Original fork PR \href{https://github.com/maresb/tcpyPI/pull/8}{\#8} (\oldpr) & $\ln p$ & $2(p_a-p_b)/(p_a+p_b)$\\
+This revision & $\ln p$ & $D=\ln(p_a/p_b)$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\heading{1\quad The environment at launch}
+Write $p_p$ for the parcel pressure (\cd{PP}) and $J$ for the first retained level with
+$P_J\le p_p$ (\cd{jmin}). For a parcel between levels, both the environmental temperature
+$T$ and its density temperature $T_\rho$ use
+\[
+  Y_p=Y_J+w(Y_{J-1}-Y_J),\qquad
+  w_{\rm before}=\frac{p_p-P_J}{P_{J-1}-P_J},\qquad
+  w_{\rm after}=\frac{\ln(p_p/P_J)}{\ln(P_{J-1}/P_J)}.
+\]
+Compute $T_\rho$ at each endpoint before interpolating it. Subtract the interpolated
+$T_{\rho,p}$ from the parcel's own density temperature to get the launch buoyancy.
+The interpolated $T_p$ supplies the environmental temperature for a launch-layer crossing.
+For $J=0$ the lowest retained level supplies both values. A parcel on a grid level has zero
+launch-layer depth. \codeat{314}{Launch calculation}.
+
+\heading{2\quad The zero of buoyancy}
+Let $a$ be a layer's lower end and $b$ its upper end. If $b_a>0$ and $b_b\le0$, the fraction
+of the way up the layer at which buoyancy vanishes is $f=b_a/(b_a-b_b)$. The crossing is
+\begin{align*}
+  p^*_{\rm before} &=(1-f)p_a+fp_b, &
+  p^*_{\rm after} &=p_a e^{-fD}=p_b e^{(1-f)D},\\
+  T_O &=(1-f)T_a+fT_b. &&
+\end{align*}
+For fixed endpoint buoyancies and temperatures, $T_O$ is identical in either coordinate.
+The weighted geometric mean puts an interior crossing at lower pressure than the arithmetic
+mean. A launch between levels can also change the endpoints themselves, and a different
+winning layer can give a different $T_O$. \codeat{335}{Crossing calculation}.
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Where the layer starts & Lower endpoint $(p_a,b_a,T_a)$ & Upper endpoint $(p_b,b_b,T_b)$\\
+\midrule
+Parcel launch & $(p_p,b_p,T_p)$ & $(P_J,b_J,T_J)$\\
+Sounding level $k$ & $(P_k,b_k,T_k)$ & $(P_{k+1},b_{k+1},T_{k+1})$\\
+\bottomrule
+\end{tabular}
+\end{center}
+In the first row $T_p$ denotes the environmental temperature at launch. The parcel's
+own temperature is a separate input, \cd{TP}. Either row can supply a whole trapezoid
+or the triangle below a crossing.
+
+\newpage
+\heading{3\quad Work over a whole layer or up to a crossing}
+Use the upward coordinate $x=\ln(p_a/p)$, from $0$ to $D$. Linear interpolation gives
+$b(x)=b_a+(b_b-b_a)x/D$ for $D>0$. Integrating this straight line gives the two updates
+in \cd{cape()}. The first layer starts at the parcel and every later layer starts at a sounding level.
+\begin{center}
+\renewcommand{\arraystretch}{1.55}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Increment & Merged \#96 & This revision\\
+\midrule
+Whole layer & $\Rd(b_a+b_b)(p_a-p_b)/(p_a+p_b)$ & $\frac12\Rd D(b_a+b_b)$\\
+To a crossing & $\Rd b_a(p_a-p^*)/(p_a+p^*)$ & $\frac12\Rd Df b_a$\\
+\bottomrule
+\end{tabular}
+\end{center}
+The former depth is $2\tanh(D/2)$. It underestimates $D$ by $D^3/12+O(D^5)$.
+Previously, cutting a layer also changed the mean pressure in its denominator.
+In log pressure the signed pieces add to the whole, even on a coarse grid.
+
+\begin{center}
+\begin{tikzpicture}[x=1.05cm,y=.56cm,font=\small]
+  \fill[positive!22] (0,0)--(0,3)--(4.5,0)--cycle;
+  \fill[negative!22] (4.5,0)--(6,-1)--(6,0)--cycle;
+  \draw[->] (-.45,0)--(6.65,0) node[right] {$x$};
+  \draw[->] (0,-1.45)--(0,3.8) node[above] {$b$ (K)};
+  \draw[ink, very thick] (0,3)--(6,-1);
+  \draw[densely dotted] (6,-1)--(6,0);
+  \node[left] at (0,3) {$b_a$};
+  \node[right] at (6,-1) {$b_b$};
+  \node[below left] at (0,0) {$0$};
+  \node[above right] at (4.5,0) {$fD$};
+  \node[above] at (6,0) {$D$};
+  \node[positive] at (1.45,.8) {gain};
+  \node[negative,below] at (4.7,-.75) {loss};
+\end{tikzpicture}
+\end{center}
+
+Write $S_a,S_b$ for cumulative work at the endpoints and $W^*$ at the crossing.
+The two shaded areas give
+\[
+  W^*-S_a=\tfrac12\Rd D f b_a,\qquad
+  W^*-S_b=-\tfrac12\Rd D(1-f)b_b .
+\]
+An interior crossing therefore has strictly more work than either endpoint. At $f=1$ the
+crossing and the upper endpoint coincide. This settles the thin-layer question in \#96:
+if a new buoyant pocket starts at a level above an existing peak, the work at its onset
+equals the earlier peak's work plus the integral across the intervening nonpositive
+buoyancy. It is strictly smaller whenever that interval contains a negative stretch.
+The sign follows directly for every grid spacing.
+
+\heading{4\quad Selecting the outflow}
+The loop starts with zero work at launch. It compares each crossing's \cd{peak} with
+\cd{CAPED}, then adds the whole trapezoid to \cd{work}, carrying any negative work into
+the next layer. A still-buoyant parcel at the retained top also enters the comparison.
+Thus $\mathrm{CAPE}=\max(0,\max_c W_c)$, where $W_c=\Rd\int_{p_c}^{p_p} b(q)\,\mathrm d\ln q$.
+A strict comparison keeps the first of two equal positive peaks. If every candidate has
+nonpositive work, or there are no candidates, \cd{cape()} returns zero CAPE,
+missing outflow temperature and pressure, and flag 4. \codeat{325}{Work loop and return}.
+
+The four former work sites reduce to two statements. Both whole-layer \cd{PFAC}
+expressions become the \cd{work} update. The launch crossing's \cd{W} and the grid
+crossing's residual area \cd{PAT} enter the same candidate comparison.
+\begin{verbatim}
+    peak = work + 0.5 * constants.RD * depth * fraction * b_lower
+    work += 0.5 * constants.RD * depth * (b_lower + b_upper)
+\end{verbatim}
+For two candidates from the same launch, only the buoyancy between them determines
+their order. If $p_d<p_s$ are the deep and shallow crossing pressures,
+\[
+ W_d-W_s=\Rd\int_{p_d}^{p_s} b(q)\,\mathrm d\ln q .
+\]
+The shared part of the ascent cancels even when the shallower crossing divides a layer.
+
+\newpage
+\heading{5\quad How much changes on a sounding?}
+On the \cd{pi()} example sounding, launch a saturated sea-surface parcel at 1000 hPa.
+The winning crossing lies in the 100--70 hPa layer in all three calculations.
+This holds the parcel and candidate fixed while separating the two numerical changes.
+
+\begin{center}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Revision & CAPE ($\unitwork$) & LNB (hPa) & $T_O$ (K)\\
+\midrule
+Merged \#96                   & 6226.491 & 93.9412 & 195.3618\\
+Original \#8, interpolation   & 6233.121 & 93.0499 & 195.3618\\
+Interpolation and exact depth & 6243.489 & 93.0499 & 195.3618\\
+\bottomrule
+\end{tabular}
+\end{center}
+Moving the crossing adds $6.630\ \unitwork$ here. Using the exact depth adds a further
+$10.369\ \unitwork$ across the column. In the enclosing PI calculation all parcels are
+reevaluated as pressure changes. On the same sounding the maximum wind rises from
+82.196 to 82.440 m/s, and minimum central pressure falls from 902.439 to 901.632 hPa.
+
+\heading{6\quad Differences across soundings}
+The table compares the new calculation with merged \#96 on the 569,478 ERA5 columns used
+in the original PR. The warm-ocean subset has SST $\ge26^\circ$C and surface pressure
+$\ge1000$ hPa. Differences are new minus old, restricted to columns with PI flag 1 in both
+runs. Surface pressure serves as mean sea-level pressure in this sample.
+\href{https://github.com/maresb/tcpyPI/tree/fd5800f/era5_analysis}{Sampling and comparison scripts}.
+
+\begin{center}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+Outflow & Sample & Columns & Mean $\Delta V$ & Range $\Delta V$ & Mean $\Delta p_{\min}$\\
+ & & & (m/s) & (m/s) & (hPa)\\
+\midrule
+\cd{cape_star} & All        & 476,102 & $+0.068$ & $[-0.86,+3.56]$ & $-0.205$\\
+               & Warm ocean & 184,856 & $+0.149$ & $[-0.13,+0.52]$ & $-0.491$\\
+\cd{cape_env}  & All        & 475,888 & $+0.067$ & $[-10.31,+15.99]$ & $-0.200$\\
+               & Warm ocean & 184,742 & $+0.152$ & $[-10.31,+15.99]$ & $-0.490$\\
+\bottomrule
+\end{tabular}
+\end{center}
+All default-outflow flags agree. With \cd{cape_env}, one column moves from flag 4 to 1.
+Both versions have zero pressure-iteration failures in either mode. Relative to the
+interpolation-only PR, exact integration adds $0.079$ m/s to the mean default wind in
+the warm-ocean subset and lowers mean central pressure by $0.265$ hPa.
+
+The tracked MERRA-2 sample illustrates how a small change in work can select a different
+outflow. In January at $7.5^\circ$N, $172.5^\circ$E, \cd{cape_env} moves from 409.1 to
+122.9 hPa at convergence. Its outflow temperature falls from 260.4 to 197.0 K and wind
+rises from 73.02 to 86.59 m/s. All PI flags agree across the 126,144 tracked columns
+in both modes.
+
+\heading{Reproducing the layer calculation}
+The analytic tests prescribe a dry parcel with buoyancy linear in $\ln(p_p/p)$. They
+compare \cd{cape()} with the antiderivative before and after inserting a sounding level,
+including at the zero. A second profile has inhibition below its positive lobe and
+checks the cumulative signed work. The sample tests recompute both tracked output files
+with their existing tolerances. \href{https://github.com/maresb/tcpyPI/blob/df0d43b8b59366e01c5e37593406f5a7a0b18a4b/tests/test_cape_log_pressure.py}{Analytic tests}.
+\end{document}
