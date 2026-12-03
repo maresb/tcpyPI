@@ -3,7 +3,7 @@
 \usepackage[T1]{fontenc}
 \usepackage{lmodern,amsmath,amssymb,booktabs,tabularx,array,xcolor,fancyhdr,graphicx}
 \pdfinfo{/Title (How the PI calculation changes from MATLAB to tcpyPI)
-  /Subject (The PI and CAPE patch sequence from Emanuel 2017 through Gilford and tcpyPI v1.0 to v1.5.0)}
+  /Subject (The PI and CAPE patch sequence from the 2016 and 2017 MATLAB routines to tcpyPI v1.5.0)}
 \definecolor{ink}{HTML}{183C48}
 \definecolor{secondary}{HTML}{595959}
 \pagestyle{fancy}\fancyhf{}
@@ -20,9 +20,9 @@
   {\sffamily\bfseries #1\quad #2}\par\nobreak}{\par}
 \begin{document}
 \thispagestyle{plain}
-{\small\sffamily\color{ink}2 December 2026\par}
+{\small\sffamily\color{ink}3 December 2026\par}
 {\LARGE\bfseries\sffamily\color{ink}How the PI calculation changes from MATLAB to tcpyPI\par}
-{\large Emanuel 2017, Gilford 2015--16 and tcpyPI v1.0 through v1.5.0\par}
+{\large The 2016 and 2017 MATLAB routines and tcpyPI v1.0 through v1.5.0\par}
 \medskip{\color{ink}\hrule height 0.8pt}\medskip
 
 Twelve MATLAB/Octave patches trace the changes in potential intensity and parcel CAPE from Emanuel's 2017 routine to tcpyPI v1.5.0. In the graph, error flags and output conventions appear in grey.
@@ -33,7 +33,7 @@ Twelve MATLAB/Octave patches trace the changes in potential intensity and parcel
 \color{ink}\sffamily
 \newcommand{\versionbox}[2]{\put(0,#1){\framebox(81,6.5)[l]{\hspace{3mm}\small\bfseries #2}}}
 \newcommand{\patchline}[3][black]{\textcolor{#1}{\textbf{#2}\enspace #3}}
-\versionbox{104}{Emanuel 2017 \quad\texttt{emanuel\_2017\_pcmin.m}}
+\versionbox{104}{Emanuel 2017 \quad\texttt{pcmin\_2017.m}}
 \multiput(10,104)(0,-2){4}{\line(0,-1){1}}
 \put(10,97){\vector(0,-1){2.5}}
 \put(16,94.5){\makebox(125,9.5)[l]{\footnotesize\shortstack[l]{%
@@ -44,7 +44,7 @@ Twelve MATLAB/Octave patches trace the changes in potential intensity and parcel
 \patchline{02}{Lower the strict cutoff from $p>59$ to $p>50$ hPa}\\
 \patchline{03}{Relax the pressure tolerance from 0.2 to 0.5 hPa}\\
 \patchline[secondary]{04}{Return outflow pressure and match Gilford's early returns}}}}
-\versionbox{65}{Gilford 2015--16 \quad\texttt{gilford\_2016\_pcmin.m}}
+\versionbox{65}{Emanuel, modified by Gilford \quad\texttt{pcmin\_2016.m}}
 \put(10,65){\vector(0,-1){16.5}}
 \put(16,48.5){\makebox(125,16.5)[l]{\footnotesize\shortstack[l]{%
 \patchline{05}{Stop before the level nearest 50 hPa}\\
@@ -67,7 +67,7 @@ Twelve MATLAB/Octave patches trace the changes in potential intensity and parcel
 
 \begin{center}\small
 \begin{tabularx}{\linewidth}{@{}L{34mm}YYY@{}}
-\toprule Rule & Gilford 2015--16 & Emanuel 2017 & tcpyPI v1.5.0\\
+\toprule Rule & MATLAB 2016 & MATLAB 2017 & tcpyPI v1.5.0\\
 \midrule
 CAPE start index $J$ & First sounding level & First $p_j\le p_{\rm parcel}$ & First $p_j\le p_{\rm parcel}$\\
 Buoyancy needed for positive CAPE & A positive level above level 1 & A positive level above $J$ & A positive level above $J$\\
