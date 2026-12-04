@@ -1,0 +1,32 @@
+=== iterations of the PMIN loop, default outflow (converged columns)
+  v1.5.0    all mean  4.14 median   3 p99    8 max    9 | >20 iterations:     0 | >50:    0 | not converged: 4
+  v1.5.0    TC  mean  5.69 median   6 p99    9 max    9 | >20 iterations:     0 | >50:    0 | not converged: 4
+  #5        all mean  4.14 median   3 p99    8 max    9 | >20 iterations:     0 | >50:    0 | not converged: 1
+  #5        TC  mean  5.68 median   6 p99    9 max    9 | >20 iterations:     0 | >50:    0 | not converged: 1
+  #5+#6     all mean  4.17 median   4 p99    8 max    9 | >20 iterations:     0 | >50:    0 | not converged: 0
+  #5+#6     TC  mean  5.70 median   6 p99    8 max    9 | >20 iterations:     0 | >50:    0 | not converged: 0
+  #5+#6+#8  all mean  4.17 median   4 p99    8 max    9 | >20 iterations:     0 | >50:    0 | not converged: 0
+  #5+#6+#8  TC  mean  5.72 median   6 p99    8 max    9 | >20 iterations:     0 | >50:    0 | not converged: 0
+
+=== CAPE at convergence, default outflow, TC-relevant columns (J/kg): step differences
+  v1.5.0    -> #5        CAPE_env (CAPEA)  mean    +3.37 p1    +0.00 p99   +74.62 min    +0.00 max  +357.68 | changed  22.1%
+  v1.5.0    -> #5        CAPE_M            mean    +0.34 p1   -68.08 p99   +98.52 min  -316.36 max  +357.99 | changed  31.3%
+  v1.5.0    -> #5        CAPE*             mean    -2.69 p1   -79.53 p99   +26.60 min  -352.01 max   +88.52 | changed  30.8%
+  v1.5.0    -> #5        PP at RMW [hPa]   mean    +0.05 p1    -0.58 p99    +1.59 min    -1.77 max    +7.56 | changed  30.8%
+  #5        -> #5+#6     CAPE_env (CAPEA)  mean    +0.00 p1    +0.00 p99    +0.00 min    +0.00 max    +0.00 | changed   0.0%
+  #5        -> #5+#6     CAPE_M            mean   +19.38 p1   -11.70 p99   +68.17 min   -38.10 max  +112.55 | changed  99.9%
+  #5        -> #5+#6     CAPE*             mean   +30.33 p1   -14.45 p99   +89.86 min   -36.98 max  +136.51 | changed 100.0%
+  #5        -> #5+#6     PP at RMW [hPa]   mean    -0.28 p1    -0.99 p99    +0.37 min    -1.45 max    +0.62 | changed  98.3%
+  #5+#6     -> #5+#6+#8  CAPE_env (CAPEA)  mean    +0.09 p1    +0.00 p99    +0.86 min    +0.00 max    +7.20 | changed  92.3%
+  #5+#6     -> #5+#6+#8  CAPE_M            mean    +9.27 p1    -0.01 p99   +43.59 min   -24.32 max   +70.71 | changed  99.9%
+  #5+#6     -> #5+#6+#8  CAPE*             mean   +21.77 p1    +0.03 p99   +76.95 min   -27.88 max  +103.34 | changed 100.0%
+  #5+#6     -> #5+#6+#8  PP at RMW [hPa]   mean    -0.19 p1    -0.80 p99    +0.00 min    -1.18 max    +0.51 | changed  97.9%
+
+=== cape_env: boundary-layer parcel LNB relative to its lifting condensation level (converged or IFL=4)
+  v1.5.0    IFL=1 450745 IFL=4  25354 | LNB below LCL:  36016 ( 8.37%) TC  2292 | LNB within 25 hPa of parcel:      0 | within 50:  16709 | within 100:  73518
+  #5        IFL=1 437958 IFL=4  38141 | LNB below LCL:  48630 (11.67%) TC  3016 | LNB within 25 hPa of parcel:      0 | within 50:  22631 | within 100:  86191
+  #5+#6     IFL=1 475888 IFL=4    214 | LNB below LCL: 103489 (21.75%) TC  4088 | LNB within 25 hPa of parcel:  57210 | within 50:  81918 | within 100: 145273
+  #5+#6+#8  IFL=1 475889 IFL=4    213 | LNB below LCL: 103422 (21.73%) TC  4077 | LNB within 25 hPa of parcel:  57197 | within 50:  81893 | within 100: 145238
+
+  of the 25249 columns v1.5.0 flags IFL=4 that #5+#6 defines: LNB below LCL in 23990 (95.0%); parcel-to-LNB depth hPa p5/50/95 [0.23, 2.1, 24.08]; LCL depth below parcel hPa p5/50/95 [5.3, 36.7, 116.1]
+  'LNB below LCL => undefined' under #5+#6 would flag 103489 + 214 already-flagged = 103703 columns (v1.5.0 flags 25354); of v1.5.0's flagged columns it keeps 24095; it adds 79499 that v1.5.0 does not flag; TC-relevant flagged: 4202 (v1.5.0: 629)

@@ -1,0 +1,83 @@
+====================================================================================================
+(a) Buoyancy at the parcel's own pressure, and the first zero crossing above it
+  parcel B all n=476102: buoyant at PP  99.86%  not buoyant  0.14%  | buoyancy at PP (K) p5/50/95 0.01/0.46/6.52
+  parcel B TC  n=184856: buoyant at PP  99.81%  not buoyant  0.19%  | buoyancy at PP (K) p5/50/95 1.68/4.41/7.31
+  parcel C all n=476102: buoyant at PP  94.49%  not buoyant  5.51%  | buoyancy at PP (K) p5/50/95 -0.17/5.17/11.25
+  parcel C TC  n=184856: buoyant at PP  99.90%  not buoyant  0.10%  | buoyancy at PP (K) p5/50/95 4.80/8.41/12.21
+  parcel A all n=569478: leading region negative  49.58%  positive  50.42%
+  parcel A TC  n=184856: leading region negative  32.16%  positive  67.84%
+
+  Where the buoyancy that the parcel starts with ends (first zero crossing above a buoyant parcel):
+  parcel B all: first crossing inside the launch layer  1.95%, inside the first full layer 17.03%  | max-work LNB inside the launch layer  1.16%, first full layer 11.00%, no positive work  0.07%  | depth of the first buoyant region (hPa) p5/50/95 0.8/122.1/818.9
+  parcel B TC : first crossing inside the launch layer  0.32%, inside the first full layer  0.85%  | max-work LNB inside the launch layer  0.07%, first full layer  0.26%, no positive work  0.05%  | depth of the first buoyant region (hPa) p5/50/95 96.2/798.1/827.1
+  parcel C all: first crossing inside the launch layer  0.04%, inside the first full layer  0.80%  | max-work LNB inside the launch layer  0.00%, first full layer  0.63%, no positive work  4.20%  | depth of the first buoyant region (hPa) p5/50/95 97.9/820.1/867.5
+  parcel C TC : first crossing inside the launch layer  0.03%, inside the first full layer  0.05%  | max-work LNB inside the launch layer  0.00%, first full layer  0.00%, no positive work  0.00%  | depth of the first buoyant region (hPa) p5/50/95 820.8/847.2/870.8
+
+  Topology frequencies (JMIN-aware, sounding retained to 30 hPa):
+  parcel A all: - 25.7%, +-+- 21.8%, +- 20.9%, -+- 18.2%, +-+-+- 6.0%, -+-+- 4.6%  | buoyant at the 30 hPa top: 0.000%
+  parcel A TC : +-+- 32.1%, -+- 17.5%, +-+-+- 16.5%, +- 14.3%, -+-+- 9.7%, +-+-+-+- 4.3%  | buoyant at the 30 hPa top: 0.000%
+  parcel B all: +- 69.6%, +-+- 27.0%, +-+-+- 3.0%, +-+-+-+- 0.3%, -+- 0.1%, - 0.0%  | buoyant at the 30 hPa top: 0.000%
+  parcel B TC : +- 83.7%, +-+- 12.6%, +-+-+- 3.1%, +-+-+-+- 0.4%, -+- 0.2%, - 0.0%  | buoyant at the 30 hPa top: 0.000%
+  parcel C all: +- 86.7%, +-+- 6.6%, - 3.7%, -+- 1.6%, +-+-+- 1.1%, -+-+- 0.2%  | buoyant at the 30 hPa top: 0.000%
+  parcel C TC : +- 99.7%, +-+- 0.2%, -+- 0.1%, +-+-+- 0.0%, -+-+- 0.0%, -+-+-+- 0.0%  | buoyant at the 30 hPa top: 0.000%
+
+====================================================================================================
+(b) Net area between the lowest and the highest candidate LNB (parcels with two or more candidates)
+  parcel A all: two or more candidates 35.17% of parcels (n=200303) | net area above the lowest candidate: negative  32.6%  positive  67.4%  | median when negative    -12.6 J/kg, when positive     30.2 J/kg  | lowest candidate has the maximum work  25.9%
+  parcel A TC : two or more candidates 66.16% of parcels (n=122296) | net area above the lowest candidate: negative  29.8%  positive  70.2%  | median when negative    -37.2 J/kg, when positive    113.7 J/kg  | lowest candidate has the maximum work  21.4%
+  parcel B all: two or more candidates 30.29% of parcels (n=144202) | net area above the lowest candidate: negative  29.3%  positive  70.7%  | median when negative     -9.6 J/kg, when positive     10.5 J/kg  | lowest candidate has the maximum work  27.6%
+  parcel B TC : two or more candidates 16.14% of parcels (n=29832) | net area above the lowest candidate: negative  34.3%  positive  65.7%  | median when negative    -61.9 J/kg, when positive    186.6 J/kg  | lowest candidate has the maximum work  31.5%
+  parcel C all: two or more candidates  7.99% of parcels (n=38048) | net area above the lowest candidate: negative  33.6%  positive  66.4%  | median when negative    -71.2 J/kg, when positive    262.2 J/kg  | lowest candidate has the maximum work  31.9%
+  parcel C TC : two or more candidates  0.23% of parcels (n=430) | net area above the lowest candidate: negative   0.2%  positive  99.8%  | median when negative    -20.2 J/kg, when positive   3388.0 J/kg  | lowest candidate has the maximum work   0.2%
+
+====================================================================================================
+(c) Effect on PI (real kernels, default cape_star), by which parcel changed
+
+  v1.5.0 -> maximum work only
+   all n=476098: dVMAX mean +0.064, up >1 m/s  1.41%, down >1 m/s  0.20%, range [-5.59, +18.90] | dPMIN up >1 hPa  1.00%, down >1 hPa  0.60%, range [-4.96, +7.57]
+      C (saturated) LNB moved                  3.26% (n= 15502) dVMAX: up >1  6733, down >1   706, range [ -3.57, +18.90] | dPMIN range [ -4.96,  +3.38]
+      B (boundary layer) LNB moved, C not      8.84% (n= 42087) dVMAX: up >1     0, down >1   223, range [ -5.59,  +0.19] | dPMIN range [ -0.87,  +3.55]
+      only A (environmental CAPE) changed      5.66% (n= 26939) dVMAX: up >1     0, down >1     0, range [ -0.55,  +0.36] | dPMIN range [ -0.71,  +7.57]
+      no parcel changed candidate             82.25% (n=391570) dVMAX: up >1     0, down >1     0, range [ -0.24,  +0.38] | dPMIN range [ -0.64,  +0.38]
+   TC  n=184853: dVMAX mean -0.019, up >1 m/s  0.00%, down >1 m/s  0.08%, range [-1.83, +0.36] | dPMIN up >1 hPa  2.37%, down >1 hPa  0.00%, range [-0.87, +7.57]
+      C (saturated) LNB moved                  0.00% (n=     1) dVMAX: up >1     0, down >1     1, range [ -1.67,  -1.67] | dPMIN range [ +1.70,  +1.70]
+      B (boundary layer) LNB moved, C not      6.03% (n= 11147) dVMAX: up >1     0, down >1   148, range [ -1.83,  +0.18] | dPMIN range [ -0.87,  +3.50]
+      only A (environmental CAPE) changed     12.77% (n= 23609) dVMAX: up >1     0, down >1     0, range [ -0.55,  +0.36] | dPMIN range [ -0.71,  +7.57]
+      no parcel changed candidate             81.20% (n=150096) dVMAX: up >1     0, down >1     0, range [ -0.19,  +0.36] | dPMIN range [ -0.64,  +0.38]
+   20<=SST<26 n=129197: dVMAX mean +0.209, up >1 m/s  3.81%, down >1 m/s  0.47%, range [-3.61, +18.90] | dPMIN up >1 hPa  0.26%, down >1 hPa  1.86%, range [-4.96, +3.55]
+      C (saturated) LNB moved                  6.58% (n=  8506) dVMAX: up >1  4918, down >1   550, range [ -3.57, +18.90] | dPMIN range [ -4.96,  +3.38]
+      B (boundary layer) LNB moved, C not     11.57% (n= 14945) dVMAX: up >1     0, down >1    61, range [ -3.61,  +0.16] | dPMIN range [ -0.77,  +3.55]
+      only A (environmental CAPE) changed      2.00% (n=  2581) dVMAX: up >1     0, down >1     0, range [ -0.37,  +0.17] | dPMIN range [ -0.33,  +3.35]
+      no parcel changed candidate             79.85% (n=103165) dVMAX: up >1     0, down >1     0, range [ -0.24,  +0.38] | dPMIN range [ -0.61,  +0.28]
+   SST<20 n=160669: dVMAX mean +0.044, up >1 m/s  1.13%, down >1 m/s  0.10%, range [-5.59, +17.17] | dPMIN up >1 hPa  0.02%, down >1 hPa  0.27%, range [-4.23, +2.57]
+      C (saturated) LNB moved                  4.35% (n=  6994) dVMAX: up >1  1815, down >1   155, range [ -2.82, +17.17] | dPMIN range [ -4.23,  +2.57]
+      B (boundary layer) LNB moved, C not      9.93% (n= 15955) dVMAX: up >1     0, down >1    13, range [ -5.59,  +0.19] | dPMIN range [ -0.27,  +0.67]
+      only A (environmental CAPE) changed      0.40% (n=   649) dVMAX: up >1     0, down >1     0, range [ -0.13,  +0.10] | dPMIN range [ -0.03,  +1.19]
+      no parcel changed candidate             85.31% (n=137071) dVMAX: up >1     0, down >1     0, range [ -0.20,  +0.11] | dPMIN range [ -0.14,  +0.12]
+
+  v1.5.0 -> maximum work + first layer
+   all n=476098: dVMAX mean +0.112, up >1 m/s  1.66%, down >1 m/s  0.19%, range [-5.59, +18.90] | dPMIN up >1 hPa  0.64%, down >1 hPa  0.78%, range [-4.96, +7.70]
+      C (saturated) LNB moved                  3.82% (n= 18182) dVMAX: up >1  7881, down >1   707, range [ -3.77, +18.90] | dPMIN range [ -4.96,  +3.18]
+      B (boundary layer) LNB moved, C not     17.03% (n= 81057) dVMAX: up >1     0, down >1   165, range [ -5.59,  +0.89] | dPMIN range [ -1.30,  +3.45]
+      only A (environmental CAPE) changed      5.67% (n= 26973) dVMAX: up >1     0, down >1     0, range [ -0.50,  +0.36] | dPMIN range [ -1.22,  +7.70]
+      no parcel changed candidate             73.49% (n=349886) dVMAX: up >1     0, down >1    15, range [ -1.58,  +0.57] | dPMIN range [ -2.69,  +0.53]
+   TC  n=184853: dVMAX mean +0.046, up >1 m/s  0.00%, down >1 m/s  0.05%, range [-1.78, +0.52] | dPMIN up >1 hPa  1.46%, down >1 hPa  0.43%, range [-1.32, +7.70]
+      C (saturated) LNB moved                  0.00% (n=     1) dVMAX: up >1     0, down >1     1, range [ -1.54,  -1.54] | dPMIN range [ +1.56,  +1.56]
+      B (boundary layer) LNB moved, C not      6.05% (n= 11188) dVMAX: up >1     0, down >1    93, range [ -1.78,  +0.42] | dPMIN range [ -1.30,  +3.31]
+      only A (environmental CAPE) changed     12.78% (n= 23627) dVMAX: up >1     0, down >1     0, range [ -0.50,  +0.34] | dPMIN range [ -1.22,  +7.70]
+      no parcel changed candidate             81.17% (n=150037) dVMAX: up >1     0, down >1     0, range [ -0.33,  +0.52] | dPMIN range [ -1.32,  +0.39]
+   20<=SST<26 n=129197: dVMAX mean +0.254, up >1 m/s  3.92%, down >1 m/s  0.47%, range [-3.61, +18.90] | dPMIN up >1 hPa  0.24%, down >1 hPa  1.86%, range [-4.96, +3.45]
+      C (saturated) LNB moved                  6.70% (n=  8655) dVMAX: up >1  5060, down >1   550, range [ -3.57, +18.90] | dPMIN range [ -4.96,  +3.18]
+      B (boundary layer) LNB moved, C not     15.92% (n= 20568) dVMAX: up >1     0, down >1    54, range [ -3.61,  +0.55] | dPMIN range [ -0.93,  +3.45]
+      only A (environmental CAPE) changed      2.01% (n=  2591) dVMAX: up >1     0, down >1     0, range [ -0.38,  +0.36] | dPMIN range [ -0.73,  +3.21]
+      no parcel changed candidate             75.38% (n= 97383) dVMAX: up >1     0, down >1     2, range [ -1.15,  +0.57] | dPMIN range [ -2.18,  +0.32]
+   SST<20 n=160669: dVMAX mean +0.075, up >1 m/s  1.76%, down >1 m/s  0.12%, range [-5.59, +17.17] | dPMIN up >1 hPa  0.02%, down >1 hPa  0.28%, range [-4.23, +2.57]
+      C (saturated) LNB moved                  5.93% (n=  9525) dVMAX: up >1  2821, down >1   156, range [ -3.77, +17.17] | dPMIN range [ -4.23,  +2.57]
+      B (boundary layer) LNB moved, C not     30.66% (n= 49256) dVMAX: up >1     0, down >1    17, range [ -5.59,  +0.89] | dPMIN range [ -0.76,  +0.57]
+      only A (environmental CAPE) changed      0.41% (n=   655) dVMAX: up >1     0, down >1     0, range [ -0.15,  +0.35] | dPMIN range [ -0.59,  +1.10]
+      no parcel changed candidate             63.01% (n=101233) dVMAX: up >1     0, down >1    13, range [ -1.58,  +0.52] | dPMIN range [ -2.69,  +0.13]
+
+  Non-convergent columns (IFL=2), cape_star / cape_env:
+   top: 4 / 3;  cape_env IFL=4: 25354
+   pr1: 1 / 3;  cape_env IFL=4: 38141
+   max: 0 / 0;  cape_env IFL=4: 214
