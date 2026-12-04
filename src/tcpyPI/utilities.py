@@ -151,6 +151,14 @@ def Lv(TC):
     float
         Latent heat of vaporization in J/kg.
 
+    Notes
+    -----
+    This is the latent heat of the BE02/pcmin.m entropy formulation, not the
+    standard Kirchhoff relation. Its temperature slope is ``CPV - CL`` with the
+    modified ``CL = 2500`` J/kg/K of :mod:`tcpyPI.constants` (-630 J/kg/K; the
+    physical ``CL`` gives -2320 J/kg/K), so ``Lv(30)`` is about 2% above the
+    physical value. Do not use it as a general-purpose latent heat.
+
     Examples
     --------
         >>> Lv(0)

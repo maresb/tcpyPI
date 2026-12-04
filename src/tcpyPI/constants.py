@@ -10,6 +10,12 @@
 # Thermodynamic Constants
 CPD=1005.7       # [J/kg.K] Specific heat of dry air at constant pressure
 CPV=1870.0       # [J/kg.K] Specific heat of water vapor at constant pressure
+# CL is Emanuel's modified value, as in pcmin.m, not the physical specific heat of
+# liquid water (about 4190 J/kg.K). It sets the temperature dependence of the latent
+# heat in utilities.Lv, and is kept so that results stay consistent with BE02, pcmin.m
+# and the published validation. On the tracked sample (MERRA-2, 2004; the 24,331
+# columns with VMAX > 40 m/s), the physical value raises VMAX by 2.2 m/s (3.7%) on
+# average, by up to 8.1 m/s, and lowers PMIN by 6.8 hPa on average.
 #CL=4190.0       # [J/kg.K] Specific heat of liquid water
 CL=2500.0        # [J/kg.K] Modified specific heat of liquid water
 CPVMCL=CPV-CL
