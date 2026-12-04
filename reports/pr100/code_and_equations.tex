@@ -1,0 +1,210 @@
+\documentclass[11pt,a4paper]{article}
+\newcommand{\shorttitle}{Code and equations for CAPE*}
+\newcommand{\reporthead}{dc1939bf65cc780d04c33c2e9230a14a425e19bd}
+\newcommand{\shorthead}{dc1939b}
+\input{report_format}
+\definecolor{removed}{HTML}{943E36}
+\newcommand{\parentrev}{aca61f507bdad3396a19fdf9ba66706031370eba}
+\newcommand{\coordrev}{ad631a8b342f92c980b307d42ca9b7e61a5471bf}
+\newcommand{\workrev}{1d5804d73947889b86e6827a2ce095fbb2084436}
+\newcommand{\blob}[1]{https://github.com/maresb/tcpyPI/blob/#1}
+\newcommand{\oldurl}{\blob{\parentrev}}
+\newcommand{\srclink}[4]{\href{\blob{#1}/src/tcpyPI/pi.py\#L#2-L#3}{#4}}
+\newcommand{\commitlink}[2]{\href{https://github.com/maresb/tcpyPI/commit/#1}{#2}}
+\newcommand{\bef}{\textcolor{removed}{\textit{Before}}}
+\newcommand{\aft}{\textcolor{added}{\textit{After}}}
+\newcommand{\excerpt}[5]{\par\tagline{#1\quad #3\qquad\srclink{#2}{#4}{#5}{\ifnum#4=#5 line #4\else lines #4--#5\fi}}}
+\newcommand{\oldcode}{\excerpt{\bef}}
+\newcommand{\newcode}{\excerpt{\aft}}
+\newcommand{\sourcegap}{\vspace{2pt}\noindent\makebox[1.65em][r]{\scriptsize\color{muted}\ldots}\par\vspace{2pt}}
+\renewcommand{\srcline}[4]{\noindent\makebox[1.65em][r]{\scriptsize\color{muted}#1}\hspace{.36em}%
+\makebox[.8em][l]{\ifx-#2\color{removed}\else\color{added}\fi#2}\hspace*{#3\codechar}\strut#4\par}
+\input{pr100_listings}
+\hypersetup{pdftitle={Before and after the saturated-parcel CAPE changes in tcpyPI PR 100}}
+\begin{document}
+\titleblock{Code and equations for the \texttt{pi.py} changes}{Saturated-parcel CAPE and outflow before and after PR\,\#100}
+
+Two commits change the formulas used by \cd{cape()} for a saturated sea-surface parcel.
+Each code pair below shows a formula commit against its immediate parent. The worked
+comparison in Sect.~\ref{sec:example} runs the same sounding at all three stages.
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}lXl@{}}\toprule
+Commit & Mathematical change & Sections\\\midrule
+\commitlink{\coordrev}{\texttt{ad631a8}} & Interpolate the launch environment and the crossing coordinates in log pressure. & \ref{sec:launch}, \ref{sec:peak}\\
+\commitlink{\workrev}{\texttt{1d5804d}} & Integrate whole layers and the partial layer up to each crossing in log pressure. & \ref{sec:work}, \ref{sec:peak}\\
+\bottomrule\end{tabularx}\end{center}
+
+\section*{Notation reference}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}llX@{}}\toprule
+Code (\bef{} / \aft{} where different) & Symbol & Meaning and units\\\midrule
+\cd{PM}, \cd{PP}, \cd{SSTK} & $m,\pp,\ts$ & Trial and launch pressure (hPa), sea-surface temperature (K).\\
+\cd{P[k]}, \cd{T[k]}, \cd{R[k]} & $P_k,T_k,r_k$ & Environmental pressure (hPa), air temperature (K) and mixing ratio (kg/kg). $k$ increases upward.\\
+\cd{jmin} & $J$ & First retained level with $P_J\leq\pp$.\\
+\cd{weight} & $w_P,w_{\log}$ & Environmental interpolation weight at launch.\\
+\cd{T_BELOW} / initial \cd{t_lower} & $T_{J-1},T_a$ & For $J>0$, air temperature (K) stored at the grid point below launch (before) or at launch (after).\\
+\cd{TV_PP} & $V_{\rm p}$ & Environmental density temperature at launch (K).\\
+Initial \cd{b_lower} & $b_{\rm p}$ & Parcel minus environmental density temperature at launch (K). \cd{TVRDIF[k]} is $b_k$ aloft.\\
+\cd{depth}, \cd{fraction} & $D,f$ & Log-pressure thickness and fractional distance from lower endpoint $a$ to the zero towards upper endpoint $b$.\\
+Pressure factor / \cd{depth} & $\Delta_{\mathrm{before}},\Delta_{\mathrm{after}}$ & Dimensionless layer thickness used in the whole-layer work (Sect.~\ref{sec:work}).\\
+\cd{work} & $S_a,S_b$ & Cumulative signed work from launch to the lower and upper endpoints ($\U$).\\
+\cd{peak} & $W_c$ & Cumulative work to candidate $c$ ($\U$).\\
+\cd{CAPED}, \cd{TOB}, \cd{LNB} & $\Cs,\To,\po$ & Returned saturated work ($\U$), outflow air temperature (K) and pressure (hPa).\\
+\bottomrule\end{tabularx}\end{center}
+We use $\Rd=287.04\ \mathrm{J\,kg^{-1}\,K^{-1}}$ and $\varepsilon=\Rd/R_v$.
+For the PI variables see \href{https://gmd.copernicus.org/articles/14/2351/2021/}{Gilford (2021), Table~1 and Sect.~3.2}.
+
+\newpage
+\section{Interpolate the environment at launch}\label{sec:launch}
+Both versions launch the parcel at $\pp=\min(m,1000\ \sunit)$ with temperature $\ts$ and
+saturation mixing ratio $r_{\rm p}=\varepsilon e_s(\ts)/(\pp-e_s(\ts))$.
+Write $V_k=T_\rho(T_k,r_k,r_k)$, where $T_\rho(T,r_T,r)=T(1+r/\varepsilon)/(1+r_T)$.
+The code evaluates density temperature at each measured level before interpolating.
+\oldcode{\parentrev}{Linear pressure weight}{313}{320}
+\oldLaunch
+\newcode{\coordrev}{Log-pressure weight}{315}{320}
+\newLaunch
+For $J>0$ the sounding pressures bracketing the launch satisfy $P_{J-1}>\pp\ge P_J$.
+In both listings $V_{\rm p}=V_J+w(V_{J-1}-V_J)$ and $b_{\rm p}=T_\rho(\ts,r_{\rm p},r_{\rm p})-V_{\rm p}$.
+The corresponding weights are
+\begin{align}
+ \text{\bef}&&w_P&=\frac{\pp-P_J}{P_{J-1}-P_J}, &
+ \text{\aft}&&w_{\log}&=\frac{\ln(\pp/P_J)}{\ln(P_{J-1}/P_J)}
+ =\frac{\ln \pp-\ln P_J}{\ln P_{J-1}-\ln P_J}. \label{eq:w}
+\end{align}
+\bef{}, \cd{T_BELOW} stores the air temperature at the \emph{sounding level below launch}, $T_{J-1}$.
+If a zero in the launch layer wins, the code interpolates air temperature directly at that
+zero. \aft{}, line 320 evaluates air temperature at the \emph{launch itself},
+$T_a=T_J+w_{\log}(T_{J-1}-T_J)$. This supplies the lower endpoint to the shared crossing
+calculation in Sect.~\ref{sec:peak}.
+
+When $J=0$ both use the lowest retained environment. The old \cd{DP=1.0} is a placeholder
+in the crossing-temperature formula, whose temperature difference then vanishes.
+If $\pp=P_J$, the first segment has zero depth in both versions.
+
+\newpage
+\section{Integrate each whole layer}\label{sec:work}
+Take a lower endpoint $(p_a,b_a)$ and an upper endpoint $(p_b,b_b)$, with $p_a\ge p_b$.
+For the first segment these are $(\pp,b_{\rm p})$ and $(P_J,b_J)$.
+Above it they are adjacent sounding levels. At pressure $p$ the cumulative signed work from launch is
+\[
+ S(p)=\int_p^{\pp} I(q)\,\mathrm{d}q,\qquad S(\pp)=0,\qquad S_a=S(p_a),\quad S_b=S(p_b).
+\]
+The physical work integrand is $I(q)=\Rd\,b(q)/q$, where $b(q)$ is the parcel minus
+environmental density temperature. Each code version evaluates $S$ layer by layer with
+the integrand given below.
+\oldcode{\coordrev}{Pressure difference divided by mean pressure}{340}{340}
+\oldLayers
+\newcode{\workrev}{Exact log-pressure depth}{345}{345}
+\newWork
+For a layer with log-pressure thickness $D$, the two dimensionless thickness factors are
+\[
+ D=\ln(p_a/p_b),\qquad
+ \Delta_{\mathrm{before}}=2\tanh(D/2)=\frac{p_a-p_b}{\tfrac{1}{2}(p_a+p_b)},\qquad
+ \Delta_{\mathrm{after}}=D.
+\]
+Let $b_P(q)$ and $b_{\log}(q)$ interpolate the endpoint buoyancies linearly in $q$ and
+in $\ln(p_a/q)$, respectively. Write $\bar p_{ab}=\tfrac12(p_a+p_b)$ for the mean
+pressure in this layer. Subtracting the cumulative works leaves the layer integral
+\begin{align}
+ \text{\bef}\qquad S_b-S_a
+ &=\int_{p_b}^{p_a}\Rd\,b_P(q)\,\frac{\mathrm{d}q}{\bar p_{ab}}
+  =\Rd\,\frac{b_a+b_b}{2}\,\Delta_{\mathrm{before}}, \label{eq:fullold}\\
+ \text{\aft}\qquad S_b-S_a
+ &=\int_{p_b}^{p_a}\Rd\,b_{\log}(q)\,\frac{\mathrm{d}q}{q}
+  =\Rd\,\frac{b_a+b_b}{2}\,\Delta_{\mathrm{after}}. \label{eq:fullnew}
+\end{align}
+In Eq.~\eqref{eq:fullold}, $1/\bar p_{ab}$ is constant, so the trapezoid integrates
+$b_P$ exactly in pressure. In Eq.~\eqref{eq:fullnew}, substituting $x=\ln(p_a/q)$ gives
+a trapezoid over $0\le x\le D$, exact for $b_{\log}$ in that coordinate. The same expression applies to the launch segment and to every full grid layer above it.
+
+\newpage
+\section{Locate a crossing and integrate up to it}\label{sec:peak}
+The layer extends from pressure $p_a$ at its lower endpoint to $p_b$ at its upper endpoint. Its full log-pressure thickness is $D=\ln(p_a/p_b)$. For a positive-to-nonpositive crossing ($b_a>0$, $b_b\leq0$), let $f=b_a/(b_a-b_b)$.
+\oldcode{\parentrev}{Pressure and air temperature at the zero}{332}{340}
+\oldCross
+\newcode{\coordrev}{Log-pressure position and air temperature}{330}{338}
+\newCross
+\oldcode{\coordrev}{Work to the interpolated crossing}{334}{334}
+\oldPeakWork
+\newcode{\workrev}{Exact partial-layer integral}{339}{339}
+\newPeakWork
+At fixed endpoint buoyancies, $f$ places the zero in each interpolation coordinate.
+For the original pressure-linear rule, write $\bar p_{ac}=\tfrac12(p_a+p_c^P)$ for the mean pressure
+from the lower endpoint to the zero. The work over that interval is
+\begin{align}
+ \text{\bef}\quad p_c^{P} &=(1-f)p_a+fp_b, &
+ W_c-S_a &=\int_{p_c^{P}}^{p_a}\Rd\,b_P(q)\,\frac{\mathrm{d}q}{\bar p_{ac}}
+ =\frac{\Rd b_a+0}{2}\,\frac{p_a-p_c^{P}}{\tfrac12(p_a+p_c^{P})}, \label{eq:peakold}\\
+ \text{\aft}\quad p_c^{\log} &=p_a e^{-fD}=p_b e^{(1-f)D}, &
+ W_c-S_a &=\int_{p_c^{\log}}^{p_a}\Rd\,b_{\log}(q)\,\frac{\mathrm{d}q}{q}
+ =\frac{\Rd b_a+0}{2}\,fD. \label{eq:peaknew}
+\end{align}
+Both expressions average $\Rd b$ at the two ends of the partial layer. At the lower endpoint it is $\Rd b_a$, and at the crossing it is zero.
+The interpolation commit first substitutes $p_c^{\log}$ for $p_c^P$ in the
+pressure-ratio work expression. The integration commit then replaces that ratio of
+pressure difference to mean pressure by $fD$. Equations~\eqref{eq:peakold}
+and \eqref{eq:peaknew} compare the two ends of this sequence.
+
+\textbf{Air temperature at the zero.} In an ordinary grid layer both versions evaluate
+$T_c=T_a+f(T_b-T_a)$ for their own $f$. In the launch layer ($J>0$), the two interpolation rules give
+\begin{align}
+ \text{\bef}\qquad T_c &=T_J+\frac{p_c^P-P_J}{P_{J-1}-P_J}(T_{J-1}-T_J), \\
+ \text{\aft}\qquad T_c &=T_a+f(T_J-T_a),\qquad T_a=T_J+w_{\log}(T_{J-1}-T_J).
+\end{align}
+The first expression reads temperature directly at the crossing. The second uses the
+temperature already interpolated to launch. For $J=0$ both yield $T_J$ in the launch layer.
+
+\newpage
+\section{Worked comparison on the example sounding}\label{sec:example}
+Launch the saturated sea-surface parcel at 987.5 hPa in the
+\href{\sourceurl/tests/test_outflow_source.py\#L7-L47}{example sounding}
+($\ts=303.15$ K). This is halfway in pressure between 1000 and 975 hPa.
+The three columns give the input to the interpolation commit, its result, and the result after the integration commit. All three lifts select the crossing in the 100--70 hPa layer. Holding launch fixed lets us
+follow the code changes from the first layer all the way to that crossing.
+
+\begin{center}\small
+\begin{tabular}{@{}lrrr@{}}\toprule
+Quantity & Before & Interpolation & Integration\\\midrule
+Launch interpolation weight $w$ & 0.500000 & 0.503165 & 0.503165\\
+Environmental density temperature at launch (K) & 302.870271 & 302.879867 & 302.879867\\
+Launch buoyancy $b_{\rm p}$ (K) & 5.288113 & 5.278517 & 5.278517\\\midrule
+Work from 987.5 to 975 hPa ($\U$) & 21.110317 & 21.092773 & 21.093058\\
+Work from 975 to 100 hPa ($\U$) & 6744.080365 & 6744.080365 & 6755.528106\\
+Work from 100 hPa to the zero ($\U$) & 68.769196 & 78.611164 & 78.664286\\
+\textbf{Sum, $\Cs$ ($\U$)} & \textbf{6833.959878} & \textbf{6843.784302} & \textbf{6855.285449}\\\midrule
+100--70 hPa crossing fraction $f$ & 0.252488 & 0.252488 & 0.252488\\
+Outflow pressure $\po$ (hPa) & 92.425358 & 91.387986 & 91.387986\\
+Outflow temperature $\To$ (K) & 195.664928 & 195.664928 & 195.664928\\
+\bottomrule\end{tabular}\end{center}
+Changing the interpolation adds $9.824424\ \U$, almost entirely in the partial layer
+at outflow. Changing the integration adds a further $11.501148\ \U$, of which
+$11.447741\ \U$ comes from the full layers between 975 and 100 hPa.
+The combined change is $21.325571\ \U$.
+The endpoint buoyancies at 100 and 70 hPa are $+6.086277$ and $-18.018931$ K
+in all three lifts. The resulting $f$ selects the same temperature between 194.15 and
+200.15 K, while arithmetic and geometric interpolation return pressures 1.037372 hPa apart.
+
+\subsection*{Checks at launches on a level}
+At the following four launch pressures the first layer has zero thickness.
+These are the saturated cases in the \href{\oldurl/tests/test_cape_first_layer.py\#L80-L99}{baseline}
+and \tests{test_cape_first_layer.py}{80}{99}{PR regression fixtures}.
+\begin{center}\small
+\begin{tabular}{@{}r rr rr r@{}}\toprule
+ & \multicolumn{2}{c}{$\Cs$ ($\U$)} & \multicolumn{2}{c}{$\po$ (hPa)} & $\To$ (K)\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+$\pp$ (hPa) & \bef{} & \aft{} & \bef{} & \aft{} & Both\\\midrule
+1000 & 6226.491 & 6243.489 & 93.94118 & 93.04989 & 195.36176\\
+975  & 7443.678 & 7469.806 & 90.88694 & 89.73164 & 195.97261\\
+950  & 8676.759 & 8713.216 & 87.73930 & 86.43569 & 196.60214\\
+925  & 9933.535 & 9980.192 & 84.49130 & 83.16152 & 197.25174\\\bottomrule
+\end{tabular}\end{center}
+The PR also checks the saturated parcel at 1000, 987.5 and 950 hPa on two soundings.
+An independent interpolation at the returned log pressure gives the expected temperature.
+\href{\blob{\coordrev}/tests/test_cape_log_pressure.py\#L10-L18}{Shared-weight regression test.}
+\sharedTest
+When \cd{pi()} chooses the launch by iteration on this example sounding, its
+$(\To,\po)$ pair moves from $(197.1138\ \mathrm K,85.1812\ \sunit)$ to
+$(197.1308\ \mathrm K,83.7615\ \sunit)$ (rounded here to four decimals). See the
+\srclink{\parentrev}{836}{842}{before} and \lines{838}{844}{after} doctests.
+\end{document}

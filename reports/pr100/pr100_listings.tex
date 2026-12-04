@@ -1,0 +1,53 @@
+\newcommand{\oldLaunch}{\sourcebox{%
+\srcline{313}{-}{0}{T\_BELOW=T[jmin]}%
+\srcline{314}{-}{0}{DP=1.0}%
+\srcline{315}{ }{0}{if (jmin > 0):}%
+\srcline{316}{-}{4}{DP=P[jmin-1]-P[jmin]}%
+\srcline{317}{-}{4}{weight = (PP - P[jmin]) / DP}%
+\srcline{318}{ }{4}{tv\_below = utilities.Trho(T[jmin - 1], R[jmin - 1], R[jmin - 1])}%
+\srcline{319}{ }{4}{TV\_PP += weight * (tv\_below - TV\_J)}%
+\srcline{320}{-}{4}{T\_BELOW=T[jmin-1]}%
+}}
+\newcommand{\newLaunch}{\sourcebox{%
+\srcline{315}{+}{0}{t\_lower = T[jmin]}%
+\srcline{316}{ }{0}{if (jmin > 0):}%
+\srcline{317}{+}{4}{weight = np.log(PP / P[jmin]) / np.log(P[jmin - 1] / P[jmin])}%
+\srcline{318}{ }{4}{tv\_below = utilities.Trho(T[jmin - 1], R[jmin - 1], R[jmin - 1])}%
+\srcline{319}{ }{4}{TV\_PP += weight * (tv\_below - TV\_J)}%
+\srcline{320}{+}{4}{t\_lower += weight * (T[jmin - 1] - T[jmin])}%
+}}
+\newcommand{\oldLayers}{\sourcebox{%
+\srcline{340}{-}{0}{work += constants.RD * (b\_lower + b\_upper) * (p\_lower - P[j]) / (p\_lower + P[j])}%
+}}
+\newcommand{\newWork}{\sourcebox{%
+\srcline{345}{+}{0}{work += 0.5 * constants.RD * depth * (b\_lower + b\_upper)}%
+}}
+\newcommand{\oldCross}{\sourcebox{%
+\srcline{332}{-}{0}{lnb = (P[j] * b\_lower - p\_lower * b\_upper) / (b\_lower - b\_upper)}%
+\sourcegap%
+\srcline{337}{-}{4}{if j == jmin:}%
+\srcline{338}{-}{8}{TOB = T[j] + (lnb - P[j]) / DP * (T\_BELOW - T[j])}%
+\srcline{339}{-}{4}{else:}%
+\srcline{340}{-}{8}{TOB = (t\_lower * (lnb - P[j]) + T[j] * (p\_lower - lnb)) / (p\_lower - P[j])}%
+}}
+\newcommand{\newCross}{\sourcebox{%
+\srcline{330}{+}{0}{depth = np.log(p\_lower / P[j])}%
+\sourcegap%
+\srcline{332}{+}{4}{fraction = b\_lower / (b\_lower - b\_upper)}%
+\srcline{333}{+}{4}{lnb = P[j] * np.exp((1.0 - fraction) * depth)}%
+\sourcegap%
+\srcline{338}{+}{8}{TOB = t\_lower + fraction * (T[j] - t\_lower)}%
+}}
+\newcommand{\oldPeakWork}{\sourcebox{%
+\srcline{334}{-}{0}{peak = work + constants.RD * b\_lower * (p\_lower - lnb) / (p\_lower + lnb)}%
+}}
+\newcommand{\newPeakWork}{\sourcebox{%
+\srcline{339}{+}{0}{peak = work + 0.5 * constants.RD * depth * fraction * b\_lower}%
+}}
+\newcommand{\sharedTest}{\sourcebox{%
+\srcline{14}{+}{0}{TP, RP, PP, T, R, P = parcel(sounding, PP)}%
+\srcline{15}{+}{0}{\_, tob, lnb, flag = cape(TP, RP, PP, T, R, P)}%
+\srcline{16}{+}{0}{assert flag == 1}%
+\srcline{17}{+}{0}{expected = np.interp(np.log(lnb), np.log(P[::-1]), T[::-1])}%
+\srcline{18}{+}{0}{np.testing.assert\_allclose(tob, expected, rtol=1e-13)}%
+}}

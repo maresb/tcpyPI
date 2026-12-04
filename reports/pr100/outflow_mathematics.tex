@@ -1,0 +1,122 @@
+\documentclass[11pt,a4paper]{article}
+\newcommand{\shorttitle}{Mathematics of saturated-parcel outflow}
+\newcommand{\reporthead}{dc1939bf65cc780d04c33c2e9230a14a425e19bd}
+\newcommand{\shorthead}{dc1939b}
+\input{report_format}
+\hypersetup{pdftitle={Maximum work, outflow selection and pressure roots for saturated-parcel CAPE}}
+\begin{document}
+\titleblock{Maximum work, outflow selection and pressure roots}{Mathematics of the saturated sea-surface parcel in tcpyPI PR\,\#100}
+
+A saturated lift returns a work value and the coordinates where it attains that value. A small input change can move a single winning crossing within a layer (Sect.~\ref{sec:450211}) or exchange two maxima separated by hundreds of hPa (Sect.~\ref{sec:8151}). The distinction matters because the PI pressure iteration uses the temperature at the selected height.
+
+\section{Notation reference}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}llX@{}}\toprule
+Source quantity & Symbol & Meaning and units\\\midrule
+\cd{PM}, \cd{PP} & $m,\pp$ & Trial pressure and saturated launch pressure $\min(m,1000\ \sunit)$, in hPa.\\
+\cd{SSTK}, \cd{T[j]} & $\ts,T_j$ & Sea-surface temperature and air temperature on level $j$ (K). Pressure $P_j$ decreases as $j$ increases.\\
+\cd{TVRDIF[j]} & $b_j$ & Lifted saturated parcel minus environmental density temperature (K). $b$ interpolates these differences and the launch value linearly in log pressure.\\
+\cd{depth}, \cd{fraction} & $D,f$ & $\ln(p_a/p_b)$ for a layer whose lower and upper pressures are $p_a,p_b$, and fraction of that depth to a zero.\\
+\cd{work}, \cd{peak} & $W(x),W_c$ & Signed work from launch to $x=\ln(\pp/p)$, and to candidate $c$, in $\U$.\\
+\cd{CAPEMS} & $\Cs$ & Maximum work of the saturated parcel ($\U$).\\
+\cd{LNBS}, \cd{TOMS} & $\po,\To$ & Selected pressure (hPa) and interpolated environmental temperature (K).\\
+\cd{PNEW} & $F(m)$ & Pressure proposed by one PI iteration with \cd{cape_star} outflow (hPa). $g(m)=F(m)-m$ is its residual.\\
+\bottomrule\end{tabularx}\end{center}
+We use $\Rd=287.04\ \mathrm{J\,kg^{-1}\,K^{-1}}$. The coordinate ends at $L=\ln(\pp/P_{\rm top})$ where $P_{\rm top}$ is the last \emph{retained} sounding level. See the \lines{316}{353}{work and outflow kernel} and \href{https://gmd.copernicus.org/articles/14/2351/2021/}{Gilford (2021), Table~1 and Sect.~3.2} for the PI variables.
+
+\subsection*{Which statements hold?}
+\begin{center}\small\begin{tabularx}{\linewidth}{@{}p{.34\linewidth}X@{}}\toprule
+Question & Result\\\midrule
+Does a maximum exist? & Yes on a valid compact ascent. A positive-work outflow requires $\Cs>0$.\\
+Is its value continuous? & Yes for perturbations converging uniformly in work, including at a tie.\\
+Is its location continuous? & At a unique positive maximizer, yes. A tie can produce a finite jump.\\
+Is the PI pressure unique? & Two distinct, directly checked roots occur on one controlled sounding.\\
+Does every sounding have a root? & A continuous residual with opposite endpoint signs suffices. Universal existence for admissible soundings is unresolved here.\\
+\bottomrule\end{tabularx}\end{center}
+
+\newpage
+\section{What is continuous under perturbation?}\label{sec:theorem}
+For a valid fixed ascent in exact arithmetic, $b$ is continuous and piecewise linear in $x$. Define
+\begin{equation}
+ W(x)=\Rd\int_0^x b(u)\,du,\qquad \Cs=\max_{0\le x\le L} W(x).
+ \label{eq:max}
+\end{equation}
+Compactness gives existence. For each affine segment its integral is quadratic. Checking its interior positive-to-nonpositive zero, any such zero at an endpoint, a buoyant top, and $W(0)=0$ therefore recovers the global value. A flat positive maximum is first attained at the entrance to the plateau. Strict comparisons choose the first equal positive maximum reached during ascent. For $b<0$ throughout the column the maximum is zero and the code returns missing outflow coordinates.
+
+\paragraph{Continuity of the value.}
+Two profiles on a common interval satisfy
+\begin{equation}
+ |\Cs_1-\Cs_2|\le\|W_1-W_2\|_\infty
+       \le \Rd L\,\|b_1-b_2\|_\infty .                    \label{eq:bound}
+\end{equation}
+Indeed, evaluate $W_1-W_2$ at a maximizer of the first profile and then interchange the profiles. If the launch moves, rescale to $x=tL$, $0\le t\le1$. Joint continuity of $L(\theta)b_\theta(t L(\theta))$ in $t$ and the input $\theta$ gives the same conclusion locally. This is a result for the interpolant under the stated input hypotheses. Retained-level changes, missing input and tolerances in the thermodynamic solve require separate checks.
+
+\paragraph{Continuity of the selected level.}
+If the limiting profile has a unique positive maximizer, every sequence of maximizing levels for uniformly convergent work profiles converges to it. Otherwise a subsequence would converge, by compactness, to a different maximizer of the limit. Continuous environmental temperature then gives continuous $\To$ as well. If the limiting maximizer is shared, subsequences can approach different heights. A tie affects $\To$ only to the extent that the environmental temperatures differ at those heights.
+
+\paragraph{Sensitivity of a single crossing.}
+Within a fixed pressure layer with $b_a>0>b_b$, let $h=b_a-b_b$. Hold the sounding temperatures and level pressures fixed while changing the launch. For two lifts A and B, write $\Delta Y=Y_B-Y_A$. Direct subtraction of $f=b_a/h$ gives the \emph{finite} differences
+\begin{align}
+ \Delta f &=\frac{-b_{b,A}\Delta b_a+b_{a,A}\Delta b_b}{h_A h_B}, \label{eq:df}\\
+ \Delta\To &=(T_b-T_a)\Delta f,\qquad
+ \ln(p_{\mathrm O,B}/p_{\mathrm O,A})=-D\Delta f .                              \label{eq:temp}
+\end{align}
+For a common buoyancy increment $\delta$ at both ends, $\Delta f=\delta/h_A$ exactly. A small endpoint contrast can therefore make the reported temperature sensitive to launch pressure even when a single candidate wins throughout. When a simple zero passes a shared layer boundary, the interpolants meet at the same observed pressure and temperature.
+
+\newpage
+\section{One moving crossing in ERA5 row 450211}\label{sec:450211}
+At $8^\circ$S, $11^\circ$W on 25 January 2016 at 03 UTC, SST is $26.763025^\circ$C. Hold the entire sounding and SST fixed. A is a prescribed control launch at 973.536348 hPa. B is the launch on the fourth pass of the default PI calculation, 973.432782 hPa. Both use the same PR\,\#100 saturated lift. At all 41 equally spaced trial launches from A to B the only candidate lies between 150 and 125 hPa.
+
+\begin{center}
+\includegraphics[width=.98\linewidth]{case_450211.pdf}
+\captionof{figure}{The top panels show the buoyancy zero at two scales. The lower left shows the interpolated air temperature for all 41 launches. The lower right follows the four default pressure passes and their continuation under a tighter stopping tolerance. A is a control for the lift and is independent of the iteration trace.}\label{fig:450211}
+\end{center}
+\begin{center}\small
+\begin{tabular}{@{}lrrrrrr@{}}\toprule
+Lift & $b_{150}$ (K) & $b_{125}$ (K) & $f$ & $\po$ (hPa) & $\To$ (K) & $\Cs$ ($\U$)\\\midrule
+A & $+0.24188$ & $-0.13785$ & 0.636973 & 133.5534 & 207.5321 & 5212.221\\
+B & $+0.25199$ & $-0.12791$ & 0.663302 & 132.9138 & 207.2772 & 5216.286\\\bottomrule
+\end{tabular}\end{center}
+The layer cools by 9.68193 K from bottom to top. Multiplying by $\Delta f=0.0263291$ accounts for the full $-0.254917$ K outflow change. Of the additional work, $+3.72333\ \U$ has already accumulated by 150 hPa and the partial layer adds $+0.34217\ \U$, or 8.4\% of the total $+4.06550\ \U$.
+
+\paragraph{What a successful stop measures.}
+Pass four proposes 973.896686 hPa after evaluating B at 973.432782 hPa. The 0.463903 hPa step satisfies the default 0.5 hPa tolerance. Continuing to a $10^{-7}$ hPa tolerance takes 53 passes, ending at 975.230841 hPa with $\po=144.541619$ hPa and $\To=211.730831$ K. The winning crossing is still in the 150--125 hPa layer. 
+
+\newpage
+\section{A switch between two positive maxima}\label{sec:8151}
+For two crossings of one ascent, at a shallow pressure $p_s$ and a deep-outflow pressure $p_d<p_s$, the work below the first crossing cancels in their difference.
+\begin{equation}
+ W_d-W_s=\Rd\int_{p_d}^{p_s} b(q;\pp)\,d\ln q .             \label{eq:gap}
+\end{equation}
+Equal positive and negative signed areas between them produce a tie irrespective of their separation. If the two branches persist smoothly and $b$ is differentiable in launch pressure on each fixed grid cell between them, the endpoint terms vanish at the zeros. Consequently $\partial_{\pp}(W_d-W_s)=\Rd\int_{p_d}^{p_s}\partial_{\pp} b(q;\pp)\,d\ln q$. Strict negativity of this integral throughout a branch interval gives at most one tie there. The work integral alone supplies no sign for this parameter derivative.
+
+At $17.5^\circ$S, $98.25^\circ$E on 13 September 1980 at 08 UTC (ERA5 row 8151), hold the air and surface pressure fixed. Vary SST by $0.000100$ K at $\pp=1000$ hPa. The shallow and deep peaks exchange order about $20.8\ \mu\mathrm K$ below the recorded SST of $24.1784912^\circ$C.
+
+\begin{center}\includegraphics[width=.92\linewidth]{outflow_switch.png}
+\captionof{figure}{Upper panels follow a single saturated ascent at recorded SST. Dots mark the shallow, middle and deep candidates. Lower panels track the two leading work values and the selected temperature as SST varies. The middle candidate stays below the two plotted branches.}\label{fig:8151}
+\end{center}
+\begin{center}\small\begin{tabular}{@{}lrrr@{}}\toprule
+SST offset (K) & $\Cs$ ($\U$) & $\po$ (hPa) & $\To$ (K)\\\midrule
+$-0.000100$ & 809.28584 & 653.19864 & 281.70478\\
+$0$         & 809.31922 & 163.09024 & 209.13083\\\bottomrule\end{tabular}\end{center}
+The winning work changes by $0.03338\ \U$ over the interval. The selected outflows are 490.11 hPa and 72.57 K apart. Candidate identity distinguishes this switch from the within-layer displacement in Fig.~\ref{fig:450211}.
+
+\newpage
+\section{Existence, uniqueness and the stopping test}\label{sec:roots}
+Let $F(m)$ be one complete pressure update with saturated-parcel outflow. With $A(m)$ the nonnegative pressure-work term (\cd{CAT}), $\bar T_\rho$ the mean surface density temperature (\cd{TVAV}) and $p_{\rm MSL}$ the input sea-level pressure, the \lines{621}{639}{implemented pressure equation} is
+\begin{equation}
+ F(m)=p_{\rm MSL}\exp[-A(m)/(\Rd\bar T_\rho(m))],\qquad g(m)=F(m)-m .
+\end{equation}
+With dissipative heating and positive work, $A$ uses $\ts/\To$. A switch of saturated outflow can therefore introduce a jump in $F$. With heating off, the ratio is set to unity and this particular jump mechanism disappears. Above the 1000 hPa launch cap, $F$ is constant for fixed inputs.
+
+\paragraph{Conditional results.}
+On a continuous branch, opposite endpoint signs of $g$ imply existence of a root. Strictly decreasing $g$ implies at most one on that interval. A contraction of a closed interval into itself implies uniqueness and convergence there. A change of sign across a discontinuity alone proves none of these. Universal existence of a pressure root for admissible saturated-outflow soundings is not established by these arguments.
+
+\begin{center}\includegraphics[width=.90\linewidth]{pressure_roots.png}
+\captionof{figure}{Two roots for the air profile of row 8151. In this controlled example SST is set to $24.106598762^\circ$C and $p_{\rm MSL}$ to $1003.273431837$ hPa. Each curve is a separate branch of the one-step residual. Only the marked intersections with the horizontal line are verified roots.}\label{fig:roots}
+\end{center}
+At $998\mp0.0001$ hPa the residuals are $-0.77156$ and $+0.77270$ hPa. Independent one-step checks give $|g|<10^{-8}$ hPa at 996.911527 and 998.799748 hPa (using the unrounded roots), with $\To=208.274$ and $281.697$ K. This disproves global uniqueness. The map $F$ also fails global monotonicity. On unmodified ERA5 row 213857 it takes values 1019.5304, 1019.4982 and 1019.7488 hPa at $m=935,950,985$ hPa, respectively.
+
+\paragraph{Residual and accuracy.}
+On the controlled sounding in Fig.~\ref{fig:roots}, starting at 970 hPa gives a last trial of 996.662743 hPa and a residual of $+0.175500$ hPa. The nearest verified root is 0.248784 hPa away. If $F$ has a known Lipschitz constant $q<1$ on an invariant interval containing a root $m^*$, then $|m-m^*|\le |F(m)-m|/(1-q)$ by the triangle inequality. The default stopping threshold alone gives neither $q$ nor a temperature-error bound.
+\end{document}
