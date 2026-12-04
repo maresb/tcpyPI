@@ -1,0 +1,1 @@
+See [AGENTS.md](AGENTS.md) for repository structure, build and test commands, the data policy, and the scientific invariants (for example, never enable Numba `fastmath`). That file is the guide for both AI agents and human contributors.
