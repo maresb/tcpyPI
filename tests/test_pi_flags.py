@@ -1,6 +1,10 @@
 """Tests for the output flag ``IFL`` of ``pi()`` (GitHub issue #78)."""
 
+import json
+from pathlib import Path
+
 import numpy as np
+import pytest
 
 import tcpyPI
 from tcpyPI import utilities
@@ -55,4 +59,32 @@ def test_environmental_parcel_without_lnb_does_not_raise_a_flag():
 
     vmax, pmin, ifl, t0, otl = tcpyPI.pi(SSTC, MSL, P, TC, R)
     assert ifl == 1
+    assert np.all(np.isfinite([vmax, pmin, t0, otl]))
+
+
+@pytest.mark.parametrize("outflow_source", ["cape_star", "cape_env"])
+@pytest.mark.parametrize("ptop, expected_flag", [(50, 1), (5, 2)])
+def test_environmental_cape_flag_on_era5_sounding(ptop, expected_flag, outflow_source):
+    path = Path(__file__).parent / "data" / "era5_western_caribbean_20041221_07z.json"
+    sounding = json.loads(path.read_text())
+    pressure, temperature, q = np.array(sounding["levels"]).T
+    r = q / (1.0 - q)
+    sst_c = utilities.T_ktoC(sounding["sea_surface_temperature_K"])
+    msl_hpa = sounding["mean_sea_level_pressure_Pa"] / 100.0
+
+    # At ptop=5 the environmental parcel fails its entropy solve at 7 hPa.
+    # All later CAPE calls succeed, so resetting IFL would hide that failure.
+    env_flag = cape(temperature[0], r[0], pressure[0], temperature, r, pressure, ptop=ptop)[3]
+    assert env_flag == expected_flag
+
+    vmax, pmin, ifl, t0, otl = tcpyPI.pi(
+        sst_c,
+        msl_hpa,
+        pressure,
+        utilities.T_ktoC(temperature),
+        r * 1000.0,
+        ptop=ptop,
+        outflow_source=outflow_source,
+    )
+    assert ifl == env_flag
     assert np.all(np.isfinite([vmax, pmin, t0, otl]))
