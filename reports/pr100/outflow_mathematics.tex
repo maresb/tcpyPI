@@ -41,7 +41,7 @@ For a valid fixed ascent in exact arithmetic, $b$ is continuous and piecewise li
  W(x)=\Rd\int_0^x b(u)\,du,\qquad \Cs=\max_{0\le x\le L} W(x).
  \label{eq:max}
 \end{equation}
-Compactness gives existence. For each affine segment its integral is quadratic. Checking its interior positive-to-nonpositive zero, any such zero at an endpoint, a buoyant top, and $W(0)=0$ therefore recovers the global value. A flat positive maximum is first attained at the entrance to the plateau. Strict comparisons choose the first equal positive maximum reached during ascent. For $b<0$ throughout the column the maximum is zero and the code returns missing outflow coordinates.
+Compactness gives existence. For each affine segment its integral is quadratic. Checking its interior positive-to-nonpositive zero, any such zero at an endpoint, a buoyant top, and $W(0)=0$ therefore recovers the global value. A flat positive maximum is first attained at the entrance to the plateau. Strict comparisons choose the first equal positive maximum reached during ascent. Whenever $W(x)\le0$ throughout the column (for instance if $b\le0$), the maximum is zero and the code returns missing outflow coordinates.
 
 \paragraph{Continuity of the value.}
 Two profiles on a common interval satisfy
@@ -55,7 +55,7 @@ Indeed, evaluate $W_1-W_2$ at a maximizer of the first profile and then intercha
 If the limiting profile has a unique positive maximizer, every sequence of maximizing levels for uniformly convergent work profiles converges to it. Otherwise a subsequence would converge, by compactness, to a different maximizer of the limit. Continuous environmental temperature then gives continuous $\To$ as well. If the limiting maximizer is shared, subsequences can approach different heights. A tie affects $\To$ only to the extent that the environmental temperatures differ at those heights.
 
 \paragraph{Sensitivity of a single crossing.}
-Within a fixed pressure layer with $b_a>0>b_b$, let $h=b_a-b_b$. Hold the sounding temperatures and level pressures fixed while changing the launch. For two lifts A and B, write $\Delta Y=Y_B-Y_A$. Direct subtraction of $f=b_a/h$ gives the \emph{finite} differences
+Within a fixed grid layer aloft ($p_a=P_{j-1}$, $p_b=P_j$) with $b_a>0>b_b$, let $h=b_a-b_b$. Hold the sounding temperatures and level pressures fixed while changing the launch. For two lifts A and B, write $\Delta Y=Y_B-Y_A$. Direct subtraction of $f=b_a/h$ gives the \emph{finite} differences
 \begin{align}
  \Delta f &=\frac{-b_{b,A}\Delta b_a+b_{a,A}\Delta b_b}{h_A h_B}, \label{eq:df}\\
  \Delta\To &=(T_b-T_a)\Delta f,\qquad
@@ -65,7 +65,7 @@ For a common buoyancy increment $\delta$ at both ends, $\Delta f=\delta/h_A$ exa
 
 \newpage
 \section{One moving crossing in ERA5 row 450211}\label{sec:450211}
-At $8^\circ$S, $11^\circ$W on 25 January 2016 at 03 UTC, SST is $26.763025^\circ$C. Hold the entire sounding and SST fixed. A is a prescribed control launch at 973.536348 hPa. B is the launch on the fourth pass of the default PI calculation, 973.432782 hPa. Both use the same PR\,\#100 saturated lift. At all 41 equally spaced trial launches from A to B the only candidate lies between 150 and 125 hPa.
+At $8^\circ$S, $11^\circ$W on 25 January 2016 at 03 UTC, SST is $26.763025^\circ$C. Hold the entire sounding and SST fixed. A is a prescribed control launch at 973.536348 hPa (the final-pass launch of the pre-PR baseline, evaluated here with the PR\,\#100 lift to isolate the launch shift). B is the launch on the fourth pass of the default PI calculation, 973.432782 hPa. At all 41 equally spaced trial launches from A to B the only candidate lies between 150 and 125 hPa.
 
 \begin{center}
 \includegraphics[width=.98\linewidth]{case_450211.pdf}

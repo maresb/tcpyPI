@@ -7,10 +7,10 @@
 \newcommand{\parentrev}{aca61f507bdad3396a19fdf9ba66706031370eba}
 \newcommand{\coordrev}{ad631a8b342f92c980b307d42ca9b7e61a5471bf}
 \newcommand{\workrev}{1d5804d73947889b86e6827a2ce095fbb2084436}
-\newcommand{\blob}[1]{https://github.com/maresb/tcpyPI/blob/#1}
+\newcommand{\blob}[1]{https://github.com/dgilford/tcpyPI/blob/#1}
 \newcommand{\oldurl}{\blob{\parentrev}}
 \newcommand{\srclink}[4]{\href{\blob{#1}/src/tcpyPI/pi.py\#L#2-L#3}{#4}}
-\newcommand{\commitlink}[2]{\href{https://github.com/maresb/tcpyPI/commit/#1}{#2}}
+\newcommand{\commitlink}[2]{\href{https://github.com/dgilford/tcpyPI/commit/#1}{#2}}
 \newcommand{\bef}{\textcolor{removed}{\textit{Before}}}
 \newcommand{\aft}{\textcolor{added}{\textit{After}}}
 \newcommand{\excerpt}[5]{\par\tagline{#1\quad #3\qquad\srclink{#2}{#4}{#5}{\ifnum#4=#5 line #4\else lines #4--#5\fi}}}
@@ -24,9 +24,12 @@
 \begin{document}
 \titleblock{Code and equations for the \texttt{pi.py} changes}{Saturated-parcel CAPE and outflow before and after PR\,\#100}
 
-Two commits change the formulas used by \cd{cape()} for a saturated sea-surface parcel.
-Each code pair below shows a formula commit against its immediate parent. The worked
-comparison in Sect.~\ref{sec:example} runs the same sounding at all three stages.
+Two commits change the formulas in \cd{cape()}, written below for the saturated
+sea-surface lift (\cd{CAPEA} and \cd{CAPEM} call the same routine at their own
+parcel inputs). Each code pair compares a formula commit against its immediate
+parent; the final refactor \commitlink{\reporthead}{\texttt{\shorthead}} moves the
+\cd{lnb} evaluation inside \cd{if peak > CAPED:}, shifting line~345 to~344.
+Sect.~\ref{sec:example} runs one sounding at all three stages.
 \begin{center}\small
 \begin{tabularx}{\linewidth}{@{}lXl@{}}\toprule
 Commit & Mathematical change & Sections\\\midrule
@@ -183,7 +186,7 @@ $11.447741\ \U$ comes from the full layers between 975 and 100 hPa.
 The combined change is $21.325571\ \U$.
 The endpoint buoyancies at 100 and 70 hPa are $+6.086277$ and $-18.018931$ K
 in all three lifts. The resulting $f$ selects the same temperature between 194.15 and
-200.15 K, while arithmetic and geometric interpolation return pressures 1.037372 hPa apart.
+200.15 K, while arithmetic and geometric interpolation return pressures 1.037373 hPa apart.
 
 \subsection*{Checks at launches on a level}
 At the following four launch pressures the first layer has zero thickness.

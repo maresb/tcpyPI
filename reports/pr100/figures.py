@@ -201,7 +201,7 @@ def main():
             color=color,
         )
     frame(ax)
-    ax.set(xlabel="Trial pressure (hPa)", ylabel="F(p) − p (hPa)")
+    ax.set(xlabel="Trial pressure (hPa)", ylabel="F(m) − m (hPa)")
     ax.legend(frameon=False, loc="lower left", ncol=2)
     fig.savefig(out / "pressure_roots.png", dpi=180)
     plt.close(fig)

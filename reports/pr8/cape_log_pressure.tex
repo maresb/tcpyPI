@@ -312,7 +312,7 @@ p b W
   profile axis/.style={switch axis,y dir=reverse,ymin=150,ymax=700,
     ytick={150,225,325,500,700},yticklabels={150,225,325,500,700},minor y tick num=0},
   sst axis/.style={switch axis,xmin=-100,xmax=0,xtick={-100,-75,-50,-25,0},
-    xlabel={SST offset $\delta T_s$ ($\mu$K)}},
+    xlabel={SST offset $\delta T_{\mathrm{s}}$ ($\mu$K)}},
   winner/.style={no marks,line width=1.6pt},
   candidate/.style={only marks,mark=*,mark size=2.2pt},
 }
@@ -357,7 +357,7 @@ p b W
     \node[negative,anchor=south east] at (axis cs:-67,.250) {deep};
   \end{axis}
   \begin{axis}[sst axis,at={(7.95cm,0)},anchor=south west,title={Temperature of the selected outflow},
-      ymin=195,ymax=295,ytick={210,230,250,270,290},ylabel={$T_O$ (K)}]
+      ymin=195,ymax=295,ytick={210,230,250,270,290},ylabel={$T_{\mathrm{O}}$ (K)}]
     \draw[black!50,densely dotted] (axis cs:-20.796,195) -- (axis cs:-20.796,295);
     \addplot[positive,winner] coordinates {(-100,281.70478) (-20.796,281.70481)};
     \addplot[negative,winner] coordinates {(-20.796,209.13133) (0,209.13083)};
