@@ -65,6 +65,10 @@ Revision History:
       the PI iteration can lock into a period-2 cycle (IFL=2).
     - cape(): IFLAG=4 is also returned when no candidate has positive work. pcmin.m reports
       zero CAPE with TOB and LNB at the highest buoyant level (IFLAG=1).
+  Revised 12/1/2026 by B. Mares and D. Gilford (GitHub issue #78):
+    - pi(): the output flag is now set to its default before the environmental CAPE call, as in
+      pcmin.m, instead of after it. A flag tripped by that call (IFL=0, 2 or 3) was overwritten
+      with IFL=1; it is now returned.
 """
 # doctest: +ELLIPSIS
 
@@ -583,6 +587,13 @@ def _pi_numba(
     NK=0
     
     #
+    #   ***   Default value   ***
+    #
+    # Set before the environmental CAPE call, as in pcmin.m, so that a flag
+    # tripped by that call is kept (GitHub issue #78)
+    IFL=int(1)
+
+    #
     #   ***   Find environmental CAPE *** 
     #
     TP=T[NK]
@@ -604,7 +615,6 @@ def _pi_numba(
     PM=970.0
     PMOLD=PM     # initial condition from minimum pressure
     PNEW=0.0     # initial condition from minimum pressure
-    IFL=int(1)   # Default flag for CAPE calculation
 
     TO_ENV=np.nan
     OTL_ENV=np.nan
@@ -841,6 +851,10 @@ def pi(
             - ``4``: outflow undefined (``outflow_source="cape_env"`` only): the
               environmental parcel has no level of neutral buoyancy and VMAX/PMIN
               depend on the outflow temperature; all outputs are missing
+
+            A flag of 0, 2 or 3 raised by one of the CAPE calculations does not
+            always set the other outputs to missing. Use ``IFL == 1`` to select
+            valid results.
         - TO : float
             Outflow temperature (K). Missing where the outflow parcel has no LNB (e.g. CAPE*=0).
         - OTL : float
