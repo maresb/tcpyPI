@@ -1,0 +1,168 @@
+\documentclass[11pt,a4paper]{article}
+\newcommand{\prnum}{106}
+\newcommand{\shorttitle}{Inclusive ptop level retention in cape()}
+\newcommand{\reporthead}{07bd48f2568b0dce4f085ccc80fb78724d1263ef}
+\newcommand{\shorthead}{07bd48f}
+\newcommand{\parentrev}{9ad9a3e61516f2bb955f674e7bdabed15089c059}
+\newcommand{\coderev}{3ad8eac64a866a6434651b48d063f167ac260aaa}
+\newcommand{\testrev}{c93d591b3e92f4811c1b7d059f2d7441765f3ea0}
+\input{report_format}
+\hypersetup{pdftitle={Inclusive ptop level retention in cape() (tcpyPI PR 106)}}
+
+\begin{document}
+\titleblock{Code and equations for the \texttt{pi.py} changes}{Inclusive \texttt{ptop} level retention in \texttt{cape()} before and after PR\,\#106}
+
+Pull request~\#106 (\href{https://github.com/dgilford/tcpyPI/issues/98}{issue~\#98}) replaces the
+upper-level slice bound \cd{N=np.argmin(np.abs(P-ptop))} in \cd{cape()} with \cd{N=np.sum(P>=ptop)},
+retaining every sounding level down to $\ptop$. Sect.~\ref{sec:examples} traces a deep Persian Gulf
+MERRA-2 ascent across the $70\to50\ \sunit$ layer and summarizes the effect across all
+$126{,}144$ sample columns.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}lXl@{}}\toprule
+Commit & Change & Sections\\\midrule
+\commitlink{\coderev}{\texttt{3ad8eac}} & Retain every sounding level with $P_j\geq\ptop$ (\cd{N=np.sum(P>=ptop)}). & \ref{sec:cutoff}\\
+\commitlink{\testrev}{\texttt{c93d591}} & Add unit tests for levels at $\ptop$, soundings ending above $\ptop$, and symmetric ties. & \ref{sec:cutoff}, \ref{sec:examples}\\
+\commitlink{\reporthead}{\texttt{\shorthead}} & Regenerate \cd{data/raw_sample_output.nc} and \cd{data/full_sample_output.nc}. & \ref{sec:examples}\\
+\bottomrule\end{tabularx}\end{center}
+
+\section*{Notation reference}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}llX@{}}\toprule
+Code & Symbol & Meaning and units\\\midrule
+\cd{P}, \cd{T}, \cd{R} (input) & $P_j,T_j,r_j$ & Input sounding pressure ($\sunit$), air temperature (K) and mixing ratio ($\mathrm{kg\,kg^{-1}}$) for $0\leq j<M$, ordered bottom-up ($P_0>P_1>\dots>P_{M-1}$).\\
+\cd{ptop} & $\ptop$ & Upper-level cutoff pressure ($\sunit$, default $50\ \sunit$) below which sounding levels are ignored.\\
+\cd{first_lvl} & $m$ & First valid sounding index ($m=0$ when no leading \cd{NaN} temperatures are skipped).\\
+\cd{N} & $N_{\mathrm{before}},N_{\mathrm{after}}$ & Exclusive upper slice index applied in \cd{P[first_lvl:N]}.\\
+\cd{TVRDIF[k]} & $b_k$ & Parcel minus environmental density temperature at retained level $k$ (K).\\
+\cd{depth}, \cd{fraction} & $D,f$ & Layer log-pressure thickness $\ln(p_a/p_b)$ and crossing fraction $b_a/(b_a-b_b)$.\\
+\cd{CAPED}, \cd{TOB}, \cd{LNB} & $C,\To,\po$ & Returned CAPE ($\U$), outflow air temperature (K) and outflow pressure ($\sunit$).\\
+\bottomrule\end{tabularx}\end{center}
+We use $\Rd=287.04\ \mathrm{J\,kg^{-1}\,K^{-1}}$ and $\varepsilon=\Rd/R_v$.
+For the PI variables see \href{https://gmd.copernicus.org/articles/14/2351/2021/}{Gilford (2021), Table~1 and Sect.~3.2}.
+
+\newpage
+\section{Retain sounding levels down to \texttt{ptop}}\label{sec:cutoff}
+Given an input sounding of length $M$ with decreasing pressures $P_0>P_1>\dots>P_{M-1}$
+and starting index $m=\cd{first_lvl}$, \cd{cape()} forms its working profile via the half-open
+slice \cd{P[first_lvl:N]}, retaining indices $\mathcal{K}=\{j\in\mathbb{Z}:m\leq j<N\}$.
+
+\oldcode{\parentrev}{Nearest-level exclusive bound}{191}{196}
+\sourcebox{%
+\srcline{191}{-}{0}{N=np.argmin(np.abs(P-ptop))}%
+\srcline{192}{ }{0}{}%
+\srcline{193}{ }{0}{P=P[first\_lvl:N]}%
+\srcline{194}{ }{0}{T=T[first\_lvl:N]}%
+\srcline{195}{ }{0}{R=R[first\_lvl:N]}%
+\srcline{196}{ }{0}{nlvl=len(P)}%
+}
+\newcode{\reporthead}{Count of levels at or above \texttt{ptop}}{193}{198}
+\sourcebox{%
+\srcline{193}{+}{0}{N=np.sum(P>=ptop)}%
+\srcline{194}{ }{0}{}%
+\srcline{195}{ }{0}{P=P[first\_lvl:N]}%
+\srcline{196}{ }{0}{T=T[first\_lvl:N]}%
+\srcline{197}{ }{0}{R=R[first\_lvl:N]}%
+\srcline{198}{ }{0}{nlvl=len(P)}%
+}
+
+Because $P_0>\dots>P_{M-1}$ is strictly decreasing, $\{0\leq j<M:P_j\geq\ptop\}$ is the prefix
+$\{0,\dots,N_{\mathrm{after}}-1\}$, whereas \cd{np.argmin} returns the smallest index minimizing
+$|P_j-\ptop|$:
+\begin{align}
+ \text{\bef}\quad N_{\mathrm{before}} &=\min\operatorname*{arg\,min}_{0\leq j<M}|P_j-\ptop|,
+ & \mathcal{K}_{\mathrm{before}} &=\{j\geq m:j<N_{\mathrm{before}}\}, \label{eq:oldset}\\
+ \text{\aft}\quad N_{\mathrm{after}} &=\bigl|\{0\leq j<M:P_j\geq\ptop\}\bigr|,
+ & \mathcal{K}_{\mathrm{after}} &=\{j\geq m:P_j\geq\ptop\}. \label{eq:newset}
+\end{align}
+
+\textbf{Where the two sets differ.} Equations~\eqref{eq:oldset} and \eqref{eq:newset} select
+different upper levels in three situations:
+\begin{enumerate}
+\item \textit{Grid level at $\ptop$.} When $P_k=\ptop$ (for example $P_k=50\ \sunit$ on standard
+ERA5 and MERRA-2 grids), $|P_k-\ptop|=0$ yields $N_{\mathrm{before}}=k$, excluding $P_k$ and
+stopping the ascent at $P_{k-1}=70\ \sunit$. Equation~\eqref{eq:newset} gives $N_{\mathrm{after}}=k+1$,
+retaining $P_k$ and the $P_{k-1}\to P_k$ layer.
+\item \textit{Sounding terminating above $\ptop$.} When $P_{M-1}>\ptop$ (such as a radiosonde or
+regional model top at $70$ or $100\ \sunit$ with default $\ptop=50\ \sunit$,
+\href{https://github.com/dgilford/tcpyPI/issues/98}{issue~\#98}), $N_{\mathrm{before}}=M-1$
+drops the highest measured level $P_{M-1}$, whereas $N_{\mathrm{after}}=M$ keeps the full sounding.
+\item \textit{Symmetric grid tie around $\ptop$.} When $P_k-\ptop=\ptop-P_{k+1}>0$ (for example
+$60$ and $40\ \sunit$ around $\ptop=50\ \sunit$), \cd{np.argmin} selects the first tie $N_{\mathrm{before}}=k$
+and drops $P_k$, whereas replacing $40$ by $39\ \sunit$ jumps to $N_{\mathrm{before}}=k+1$. Under
+Eq.~\eqref{eq:newset}, $P_k\geq\ptop>P_{k+1}$ gives $N_{\mathrm{after}}=k+1$ independently of any
+level below $\ptop$.
+\end{enumerate}
+Moreover, because $\ptop'\leq\ptop\implies\mathcal{K}_{\mathrm{after}}(\ptop)\subseteq\mathcal{K}_{\mathrm{after}}(\ptop')$
+and \cd{cape()} maximizes buoyancy work over all retained candidates, $C(\ptop)$ is monotone
+non-increasing in $\ptop$.
+
+\newpage
+\section{Worked comparisons and sample effect}\label{sec:examples}
+
+\subsection*{Deep outflow crossing inside the $70\to50\ \sunit$ layer}
+Consider the September MERRA-2 column at $25.0^\circ\mathrm{N},\ 55.0^\circ\mathrm{E}$
+(\cd{month=9}, $\ts=307.1822\ \mathrm K$ [$34.0322\,^\circ\mathrm{C}$],
+$p_{\mathrm{msl}}=1005.4504\ \sunit$) from \cd{data/sample_data.nc}. Its upper sounding has
+$(P,T)$ values $(100\ \sunit,195.5501\ \mathrm K)$, $(70\ \sunit,200.0428\ \mathrm K)$, and
+$(50\ \sunit,209.1837\ \mathrm K)$, followed by $40,30,20,10\ \sunit$.
+
+Holding launch fixed at $\pp=900\ \sunit$ ($r_{\mathrm p}=0.038142\ \mathrm{kg\,kg^{-1}}$), the
+saturated parcel has density-temperature buoyancies $b_{100}=+28.273264\ \mathrm K$,
+$b_{70}=+5.504178\ \mathrm K$, and $b_{50}=-20.581443\ \mathrm K$.
+\bef{}, $N_{\mathrm{before}}$ stops before $50\ \sunit$, so the ascent terminates at the buoyant
+top $70\ \sunit$. \aft{}, $50\ \sunit$ is retained and the parcel crosses zero buoyancy inside
+the $70\to50\ \sunit$ layer of thickness $D=\ln(70/50)=0.336472$:
+\begin{align}
+ f &=\frac{b_{70}}{b_{70}-b_{50}}=0.211005, &
+ \po &=70\,e^{-fD}=65.202522\ \sunit, \\
+ \Delta W &=\tfrac12\Rd D f b_{70}=56.084833\ \U, &
+ \To &=T_{70}+f(T_{50}-T_{70})=201.971593\ \mathrm K.
+\end{align}
+
+\begin{center}\small
+\begin{tabular}{@{}lrr@{}}\toprule
+Quantity (Persian Gulf column, $\ptop=50\ \sunit$) & \bef{} & \aft{}\\\midrule
+Fixed launch $\pp=900\ \sunit$: work to $70\ \sunit$ ($\U$) & 18114.952353 & 18114.952353\\
+Fixed launch $\pp=900\ \sunit$: work from $70\ \sunit$ to zero ($\U$) & --- & 56.084833\\
+\textbf{Fixed launch $\pp=900\ \sunit$: $\Cs$ ($\U$)} & \textbf{18114.952353} & \textbf{18171.037186}\\
+Fixed launch $\pp=900\ \sunit$: outflow pressure $\po$ ($\sunit$) & 70.000000 & 65.202522\\
+Fixed launch $\pp=900\ \sunit$: outflow temperature $\To$ (K) & 200.042840 & 201.971593\\\midrule
+Converged \cd{pi()}: maximum wind $V_{\max}$ ($\mathrm{m\,s^{-1}}$) & 121.217870 & 120.990447\\
+Converged \cd{pi()}: minimum pressure $p_{\min}$ ($\sunit$) & 786.773371 & 787.651720\\
+Converged \cd{pi()}: outflow temperature $\To$ (K) & 200.042840 & 204.700250\\
+Converged \cd{pi()}: outflow pressure $\mathrm{OTL}$ ($\sunit$) & 70.000000 & 58.971642\\
+\bottomrule\end{tabular}\end{center}
+Although $\Cs$ rises slightly, resolving the warmer lower-stratospheric outflow raises $\To$ by
+$4.657\ \mathrm K$, reducing the dissipative-heating factor $\ts/\To$ and lowering $V_{\max}$ by
+$0.227\ \mathrm{m\,s^{-1}}$.
+
+\subsection*{Sounding terminating above \texttt{ptop}}
+When the \tests{test_outflow_source.py}{7}{47}{published example sounding} is supplied only up to
+$70\ \sunit$ ($P_{M-1}=70>\ptop=50\ \sunit$), its saturated outflow at $83.761465\ \sunit$ already
+lies below $70\ \sunit$. \bef{}, \cd{argmin(|P - 50|)} dropped $70\ \sunit$ and truncated the
+profile at $100\ \sunit$; \aft{}, $70\ \sunit$ is retained and reproduces the full sounding
+(\tests{test_cape_ptop.py}{43}{52}{\texttt{test\_cape\_ptop.py}}):
+\begin{center}\small
+\begin{tabular}{@{}lrrrr@{}}\toprule
+Sounding ending at $70\ \sunit$ ($\ptop=50\ \sunit$) & $V_{\max}$ ($\mathrm{m\,s^{-1}}$) & $p_{\min}$ ($\sunit$) & $\To$ (K) & $\mathrm{OTL}$ ($\sunit$)\\\midrule
+\bef{} (dropped $70\ \sunit$, top $100\ \sunit$) & 81.345029 & 905.134914 & 194.150000 & 100.000000\\
+\aft{} (keeps $70\ \sunit$, matches full profile) & 82.440116 & 901.631700 & 197.130817 & 83.761465\\
+\bottomrule\end{tabular}\end{center}
+
+\subsection*{Global MERRA-2 sample summary (\texttt{data/sample\_data.nc})}
+Across all $126{,}144$ monthly columns ($\ptop=50\ \sunit$), status flags (\cd{IFL}) are unchanged
+everywhere, and $125{,}995$ columns ($99.88\%$) are bit-for-bit identical because their outflow lies
+at or below $70\ \sunit$. In the remaining $149$ deep tropical columns previously capped at
+$\mathrm{OTL}=70\ \sunit$, retaining $50\ \sunit$ resolves the crossing inside $70\to50\ \sunit$
+($\Delta=\text{after}-\text{before}$):
+\begin{center}\small
+\begin{tabular}{@{}lrrrr@{}}\toprule
+Output variable & Changed (of $126{,}144$) & Sign ($\neq 0$) & Mean $\Delta$ ($\neq 0$) & Largest $\Delta$\\\midrule
+Status flag \cd{IFL} & 0 ($0\%$) & --- & --- & 0\\
+Maximum wind $V_{\max}$ ($\mathrm{m\,s^{-1}}$) & 149 ($0.12\%$) & $148{-},\ 1{+}$ & $-0.113724$ & $-0.468103$\\
+Minimum pressure $p_{\min}$ ($\sunit$) & 149 ($0.12\%$) & $148{+},\ 1{-}$ & $+0.446681$ & $+1.855120$\\
+Outflow temperature $\To$ (K) & 149 ($0.12\%$) & all $+$ & $+0.637785$ & $+4.682464$\\
+Outflow pressure $\mathrm{OTL}$ ($\sunit$) & 149 ($0.12\%$) & all $-$ & $-1.346955$ & $-11.028358$\\
+\bottomrule\end{tabular}\end{center}
+\end{document}
