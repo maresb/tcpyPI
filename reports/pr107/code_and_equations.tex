@@ -1,0 +1,214 @@
+\documentclass[11pt,a4paper]{article}
+\newcommand{\prnum}{107}
+\newcommand{\shorttitle}{Reversible-entropy unsaturated ascent in cape()}
+\newcommand{\reporthead}{fe2bdf38bf2e6c630db89e4717d7249b9a6c55da}
+\newcommand{\shorthead}{fe2bdf3}
+\newcommand{\parentrev}{07bd48f2568b0dce4f085ccc80fb78724d1263ef}
+\newcommand{\coderev}{87f1155ddc5dff7d4fb07aa243bb02d230a80892}
+\newcommand{\testrev}{68b71bc829c6169734b8dd475e002cd09b427d04}
+\input{report_format}
+\hypersetup{pdftitle={Reversible-entropy unsaturated ascent in cape() (tcpyPI PR 107)}}
+
+\begin{document}
+\titleblock{Code and equations for the \texttt{pi.py} changes}{Reversible-entropy unsaturated ascent in \texttt{cape()} before and after PR\,\#107}
+
+Pull request~\#107 (stacked on \href{https://github.com/dgilford/tcpyPI/pull/106}{PR\,\#106})
+replaces the empirical lifted condensation level switch (\cd{utilities.e_pLCL}) and pure
+dry-air Poisson cooling in \cd{cape()} with conservation of the parcel's reversible specific
+entropy $S$ across both unsaturated and saturated levels. Sect.~\ref{sec:examples} traces a
+boundary-layer ascent where \cd{e_pLCL} previously produced negative condensate ($r_g>\rp$)
+and summarizes the effect across all $126{,}144$ MERRA-2 sample columns.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}lXl@{}}\toprule
+Commit & Change & Sections\\\midrule
+\commitlink{\coderev}{\texttt{87f1155}} & Determine saturation from $s_{\mathrm{sat}}(P_j)$ and invert \cd{utilities.entropy_S} along unsaturated levels. & \ref{sec:regime}, \ref{sec:newton}\\
+\commitlink{\testrev}{\texttt{68b71bc}} & Test entropy conservation and saturation-crossing continuity; update unsaturated pins. & \ref{sec:examples}\\
+\commitlink{\reporthead}{\texttt{\shorthead}} & Regenerate \cd{data/raw_sample_output.nc} and \cd{data/full_sample_output.nc}. & \ref{sec:examples}\\
+\bottomrule\end{tabularx}\end{center}
+
+\section*{Notation reference}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}llX@{}}\toprule
+Code & Symbol & Meaning and units\\\midrule
+\cd{TP}, \cd{RP}, \cd{PP} & $\Tp,\rp,\pp$ & Parcel launch temperature (K), mixing ratio ($\mathrm{kg\,kg^{-1}}$) and pressure ($\sunit$).\\
+\cd{S} & $S$ & Launch reversible specific entropy per unit dry air mass ($\SU$).\\
+\cd{PLCL} (\bef) & $p_{\mathrm{LCL}}^{\mathrm{emp}}$ & Empirical Bolton lifted condensation pressure from \cd{utilities.e_pLCL} ($\sunit$).\\
+\cd{EVP_J}, \cd{LOG_E} & $e_j,\ell_j$ & Unsaturated vapor pressure $\rp P_j/(\varepsilon+\rp)$ ($\sunit$) and $\ln(e_j/6.112)$ at level $P_j$.\\
+\cd{TG} (initial) & $T_{\mathrm{sat}}(P_j)$ & Exact saturation temperature at $(P_j,\rp)$ in K, where $e_s(T_{\mathrm{sat}}-273.15)=e_j$.\\
+\cd{SG} (initial) & $s_{\mathrm{sat}}(P_j)$ & Reversible specific entropy \cd{entropy_S}$(T_{\mathrm{sat}},\rp,P_j)$ at saturation ($\mathrm{RH}=1$, $\SU$).\\
+\cd{TG}, \cd{RG} & $T_g,r_g$ & Lifted parcel temperature (K) and water-vapor mixing ratio ($\mathrm{kg\,kg^{-1}}$) at $P_j$.\\
+\cd{SG}, \cd{STEP} & $s_{\mathrm{unsat}},\Delta T$ & Unsaturated entropy \cd{entropy_S}$(T_g,\rp,P_j)$ ($\SU$) and quasi-Newton temperature step (K).\\
+\cd{TLVR} & $T_{\rho,\mathrm{p}}$ & Parcel density temperature $T_g(1+r_g/\varepsilon)/(1+r_T)$ (K).\\
+\bottomrule\end{tabularx}\end{center}
+Constants from \cd{constants.py}: $\Rd=287.04$, $\Rv=461.5$, $\cpd=1005.7$, $\cpv=1870.0$,
+$\cl=2500.0\ \SU$, $\varepsilon=\Rd/\Rv$, and $L_v(T_C)=2.501\times10^6+(\cpv-\cl)T_C\ \U$.
+
+\newpage
+\section{Exact saturation threshold and branch continuity}\label{sec:regime}
+At launch, both versions evaluate $S=\cd{utilities.entropy_S}(\Tp,\rp,\pp)$ from Emanuel (1994),
+Eq.~(4.5.9), with $e_{\mathrm p}=\rp\pp/(\varepsilon+\rp)$ and
+$\mathrm{RH}_{\mathrm p}=\min(e_{\mathrm p}/e_s(\Tp-273.15),1)$:
+\begin{equation}
+ S=(\cpd+\rp\cl)\ln\Tp-\Rd\ln(\pp-e_{\mathrm p})+\frac{L_v(\Tp-273.15)\,\rp}{\Tp}-\rp\Rv\ln\mathrm{RH}_{\mathrm p}.
+ \label{eq:launchS}
+\end{equation}
+
+\oldcode{\parentrev}{Empirical \texttt{e\_pLCL} threshold}{227}{285}
+\sourcebox{%
+\srcline{227}{-}{0}{TPC=utilities.T\_ktoC(TP)}%
+\srcline{228}{-}{0}{ESP=utilities.es\_cc(TPC)}%
+\srcline{229}{-}{0}{EVP=utilities.ev(RP,PP)}%
+\srcline{230}{-}{0}{RH=EVP/ESP}%
+\srcline{231}{-}{0}{RH=min([RH,1.0])}%
+\srcline{233}{ }{0}{S=utilities.entropy\_S(TP,RP,PP)}%
+\sourcegap%
+\srcline{245}{-}{0}{PLCL=utilities.e\_pLCL(TP,RH,PP)}%
+\sourcegap%
+\srcline{280}{-}{4}{if (P[j] >= PLCL):}%
+}
+\newcode{\reporthead}{Exact saturation entropy threshold at each level}{228}{266}
+\sourcebox{%
+\srcline{228}{ }{0}{S=utilities.entropy\_S(TP,RP,PP)}%
+\sourcegap%
+\srcline{257}{+}{4}{if (P[j] == PP):}%
+\srcline{258}{+}{8}{TG = TP}%
+\srcline{259}{+}{8}{RG = RP}%
+\srcline{260}{+}{4}{else:}%
+\srcline{262}{+}{8}{EVP\_J = utilities.ev(RP, P[j])}%
+\srcline{263}{+}{8}{LOG\_E = np.log(EVP\_J / 6.112)}%
+\srcline{264}{+}{8}{TG = utilities.T\_Ctok(243.5 * LOG\_E / (17.67 - LOG\_E))}%
+\srcline{265}{+}{8}{SG = utilities.entropy\_S(TG, RP, P[j])}%
+\srcline{266}{+}{8}{if (S >= SG):}%
+}
+
+\textbf{Exact saturation point at $P_j$.} Inverting \cd{es_cc}$(T_C)=6.112\exp[17.67\,T_C/(243.5+T_C)]=e_j$
+gives the unique temperature at which vapor mixing ratio $\rp$ saturates at pressure $P_j$:
+\begin{equation}
+ \ell_j=\ln\!\left(\frac{e_j}{6.112}\right),\qquad
+ T_{\mathrm{sat}}(P_j)=273.15+\frac{243.5\,\ell_j}{17.67-\ell_j}.
+\end{equation}
+Evaluating \cd{utilities.entropy_S} at $(T_{\mathrm{sat}}(P_j),\rp,P_j)$ (where $\mathrm{RH}=1$)
+gives $s_{\mathrm{sat}}(P_j)$, which matches the saturated-branch functional
+$s_{\mathrm{sat\_br}}(T;P_j)$ inside \cd{solve_temperature_from_entropy} at $T=T_{\mathrm{sat}}(P_j)$
+because $r_s(T_{\mathrm{sat}},P_j)=\rp$. Since both branches increase strictly with $T$,
+\begin{align}
+ S &\geq s_{\mathrm{sat}}(P_j) \iff T_g\geq T_{\mathrm{sat}}(P_j)\quad\text{(unsaturated, }r_g=\rp\text{)},\\
+ S &< s_{\mathrm{sat}}(P_j) \iff T_g<T_{\mathrm{sat}}(P_j)\quad\text{(saturated, }r_g<\rp\text{)}.
+\end{align}
+Thus $r_g=\min(\rp,r_s(T_g,P_j))\leq\rp$ everywhere (eliminating negative condensate $r_g>\rp$),
+and $(T_g,r_g,T_{\rho,\mathrm p})$ joins continuously ($C^0$) across $S=s_{\mathrm{sat}}(P_j)$.
+Along constant $\rp$, $\mathrm{d}s_{\mathrm{sat}}/\mathrm{d}\ln p\approx-\Rd(1-\cpd T_{\mathrm{sat}}/(\varepsilon L_v))-\rp\Rv(1-\cpv T_{\mathrm{sat}}/L_v)<0$,
+so a saturated parcel ($\mathrm{RH}_{\mathrm p}=1$, $S=s_{\mathrm{sat}}(\pp)$) satisfies
+$S<s_{\mathrm{sat}}(P_j)$ at every $P_j<\pp$ and leaves $\Cs$ at fixed $\pp$ bit-identical.
+
+\newpage
+\section{Invert unsaturated reversible entropy}\label{sec:newton}
+Whenever $T_g\geq T_{\mathrm{sat}}(P_j)$, $e_s(T_g-273.15)\geq e_j$, so $\mathrm{RH}=e_j/e_s(T_g-273.15)\leq1$
+is unclipped inside \cd{utilities.entropy_S}$(T_g,\rp,P_j)$ and all water remains vapor ($r_g=\rp$).
+
+\oldcode{\parentrev}{Dry-air Poisson cooling below \texttt{PLCL}}{280}{289}
+\sourcebox{%
+\srcline{280}{-}{4}{if (P[j] >= PLCL):}%
+\srcline{282}{-}{8}{TG=TP*(P[j]/PP)**(constants.RD/constants.CPD)}%
+\srcline{284}{-}{8}{RG=RP}%
+\srcline{286}{-}{8}{TLVR=utilities.Trho(TG,RG,RG)}%
+\srcline{287}{-}{8}{TVENV=utilities.Trho(T[j],R[j],R[j])}%
+\srcline{289}{-}{8}{TVRDIF[j,]=TLVR-TVENV}%
+}
+\newcode{\reporthead}{Quasi-Newton inversion of \texttt{utilities.entropy\_S}}{266}{293}
+\sourcebox{%
+\srcline{266}{+}{8}{if (S >= SG):}%
+\srcline{268}{+}{12}{STEP = (S - SG) * TG / (constants.CPD + RP * constants.CPV)}%
+\srcline{269}{+}{12}{while np.abs(STEP) > 1e-10:}%
+\srcline{270}{+}{16}{TG = TG + STEP}%
+\srcline{271}{+}{16}{SG = utilities.entropy\_S(TG, RP, P[j])}%
+\srcline{272}{+}{16}{STEP = (S - SG) * TG / (constants.CPD + RP * constants.CPV)}%
+\srcline{273}{+}{12}{TG = TG + STEP}%
+\srcline{274}{+}{12}{RG = RP}%
+\sourcegap%
+\srcline{288}{ }{4}{RMEAN=ascent\_flag*RG+(1-ascent\_flag)*RP}%
+\srcline{290}{ }{4}{TLVR=utilities.Trho(TG,RMEAN,RG)}%
+\srcline{291}{ }{4}{TENV=utilities.Trho(T[j],R[j],R[j])}%
+\srcline{293}{ }{4}{TVRDIF[j,]=TLVR-TENV}%
+}
+
+\textbf{Unsaturated entropy and quasi-Newton step.} With $T_C=T-273.15$,
+$-\ln(e_j/e_s(T_C))=\frac{17.67\,T_C}{243.5+T_C}-\ell_j$, and $\mathrm{d}L_v/\mathrm{d}T=\cpv-\cl$,
+differentiating $s_{\mathrm{unsat}}(T;P_j)=\cd{entropy_S}(T,\rp,P_j)$ cancels the
+liquid heat capacity $\cl$ analytically:
+\begin{align}
+ s_{\mathrm{unsat}}(T;P_j) &=(\cpd+\rp\cl)\ln T-\Rd\ln(P_j-e_j)+\frac{L_v(T_C)\,\rp}{T}
+ +\rp\Rv\!\left(\frac{17.67\,T_C}{243.5+T_C}-\ell_j\right), \label{eq:sunsat}\\
+ \frac{\partial s_{\mathrm{unsat}}}{\partial T}(T;P_j) &=\frac{\cpd+\rp\cpv}{T}
+ +\rp\!\left(\Rv\,\frac{17.67\times243.5}{(243.5+T_C)^2}-\frac{L_v(T_C)}{T^2}\right)>0. \label{eq:dsunsat}
+\end{align}
+Because the bracketed Magnus--Clausius--Clapeyron residual in Eq.~\eqref{eq:dsunsat} is within
+$10^{-2}$ of $(\cpd+\rp\cpv)/T$ across atmospheric temperatures, iterating
+\begin{equation}
+ \Delta T=\frac{S-\cd{utilities.entropy_S}(T_g,\rp,P_j)}{(\cpd+\rp\cpv)/T_g},\qquad
+ T_g\leftarrow T_g+\Delta T
+\end{equation}
+from $T_g^{(0)}=T_{\mathrm{sat}}(P_j)$ keeps $T_g\geq T_{\mathrm{sat}}(P_j)$ throughout ($0$ loop
+iterations at $S=s_{\mathrm{sat}}$) and contracts by $>10^2$ per step to the exact root
+$\cd{utilities.entropy_S}(T_g,\rp,P_j)=S$ within $|\Delta T|\leq10^{-10}\ \mathrm K$.
+When $r_g=\rp$, \cd{RMEAN} equals $\rp$ for both \cd{ascent_flag} values, unifying the buoyancy
+evaluation across both branches.
+
+\newpage
+\section{Worked comparisons and sample effect}\label{sec:examples}
+
+\subsection*{Eliminating negative condensate near saturation (Arabian Sea sounding)}
+Launch the boundary-layer parcel (\cd{CAPEM}) at $\pp=987.5\ \sunit$ on the
+\tests{test_outflow_source.py}{50}{71}{Arabian Sea sounding} ($\Tp=300.3200\ \mathrm K$,
+$\rp=0.01218220\ \mathrm{kg\,kg^{-1}}$, $\mathrm{RH}_{\mathrm p}=0.526704$,
+$S=4041.847358\ \SU$). Bolton's formula gives $p_{\mathrm{LCL}}^{\mathrm{emp}}=851.9864\ \sunit$,
+whereas exact entropy saturation $s_{\mathrm{sat}}(p_{\mathrm{LCL}}^*)=S$ occurs higher up at
+$p_{\mathrm{LCL}}^*=846.5386\ \sunit$.
+
+\begin{center}\small
+\begin{tabular}{@{}r rr rr rr@{}}\toprule
+ & & & \multicolumn{2}{c}{\bef{} (\texttt{e\_pLCL})} & \multicolumn{2}{c}{\aft{} ($S\geq s_{\mathrm{sat}}$)}\\
+\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+$P_j$ ($\sunit$) & $T_{\mathrm{sat}}$ (K) & $s_{\mathrm{sat}}$ ($\SU$) & $T_g$ (K) & $r_g$ ($\mathrm{g\,kg^{-1}}$) & $T_g$ (K) & $r_g$ ($\mathrm{g\,kg^{-1}}$)\\\midrule
+975.0 & 289.6265 & 4008.336 & 299.230054 & 12.18220 & 299.231652 & 12.18220\\
+925.0 & 288.8021 & 4020.814 & 294.767666 & 12.18220 & 294.776269 & 12.18220\\
+875.0 & 287.9376 & 4033.997 & 290.129422 & 12.18220 & 290.146135 & 12.18220\\
+\textbf{850.0} & \textbf{287.4890} & \textbf{4040.878} & \textbf{287.581428} & \textbf{12.25673} & \textbf{287.760207} & \textbf{12.18220}\\
+825.0 & 287.0285 & 4047.968 & 286.444454 & 11.71912 & 286.444454 & 11.71912\\
+\bottomrule\end{tabular}\end{center}
+At $850\ \sunit$, $S>s_{\mathrm{sat}}(850\ \sunit)$, so the parcel is still unsaturated. \bef{},
+$850<p_{\mathrm{LCL}}^{\mathrm{emp}}$ routed $850\ \sunit$ to the saturated solver, yielding
+$r_g=12.25673>\rp=12.18220\ \mathrm{g\,kg^{-1}}$ ($-0.0745\ \mathrm{g\,kg^{-1}}$ of liquid water)
+and cooling $T_g$ by $0.179\ \mathrm K$. \aft{}, $850\ \sunit$ remains unsaturated ($r_g=\rp$), and
+$825\ \sunit$ ($S<s_{\mathrm{sat}}$) matches identically.
+
+\subsection*{Launches on a level (published example sounding)}
+On the \tests{test_cape_first_layer.py}{80}{99}{on-level fixtures}, all four saturated ($\Cs$)
+launches are bit-identical, while the boundary-layer (\cd{CAPEM}) launches gain $\approx0.11\text{--}0.14\ \U$
+from sub-LCL moist entropy with identical outflow $(\po,\To)$ above the LCL:
+\begin{center}\small
+\begin{tabular}{@{}r rr rr@{}}\toprule
+ & \multicolumn{2}{c}{\cd{CAPEM} ($\U$)} & \multicolumn{2}{c}{Outflow $(\po,\To)$}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+$\pp$ ($\sunit$) & \bef{} & \aft{} & $\po$ ($\sunit$, both) & $\To$ (K, both)\\\midrule
+1000 & 73.623064   & 73.731431   & 587.343649 & 277.414938\\
+975  & 308.869651  & 308.986914  & 480.280229 & 269.622355\\
+950  & 1205.755507 & 1205.882666 & 130.769917 & 202.130048\\
+925  & 2273.759128 & 2273.897330 & 116.596601 & 198.278731\\
+\bottomrule\end{tabular}\end{center}
+
+\subsection*{Global MERRA-2 sample summary (relative to PR\,\#106)}
+Across all $126{,}144$ monthly columns in \cd{data/sample_data.nc}, status flags (\cd{IFL}) are
+unchanged everywhere, and mean changes ($\Delta=\text{after}-\text{before}$) in $V_{\max}$ and
+$p_{\min}$ are within $10^{-3}$ of a unit:
+\begin{center}\small
+\begin{tabular}{@{}lrrrr@{}}\toprule
+Output variable & Changed (of $126{,}144$) & Sign ($\neq 0$) & Mean $\Delta$ & Largest $\Delta$\\\midrule
+Status flag \cd{IFL} & 0 ($0\%$) & --- & 0 & 0\\
+Maximum wind $V_{\max}$ ($\mathrm{m\,s^{-1}}$) & 51,942 ($41.18\%$) & $98.5\%{-},\ 1.5\%{+}$ & $-0.000748$ & $+0.163065$\\
+Minimum pressure $p_{\min}$ ($\sunit$) & 52,354 ($41.50\%$) & $59.7\%{+},\ 40.3\%{-}$ & $+0.000998$ & $-0.278094$\\
+Outflow temperature $\To$ (K) & 24,653 ($19.54\%$) & $65.8\%{-},\ 34.2\%{+}$ & $+0.000005$ & $+0.112212$\\
+Outflow pressure $\mathrm{OTL}$ ($\sunit$) & 24,653 ($19.54\%$) & $78.3\%{+},\ 21.7\%{-}$ & $+0.000119$ & $+0.433776$\\
+\bottomrule\end{tabular}\end{center}
+\end{document}

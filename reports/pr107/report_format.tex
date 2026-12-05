@@ -1,0 +1,57 @@
+\usepackage[a4paper,margin=24mm,top=23mm,bottom=22mm,headheight=14pt]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,amsmath,amssymb,array,booktabs,tabularx,xcolor,graphicx,fancyhdr}
+\usepackage[font=small,labelfont=bf]{caption}
+\definecolor{ink}{HTML}{1E4856}
+\definecolor{muted}{HTML}{53646B}
+\definecolor{codebg}{HTML}{F1F4F4}
+\definecolor{added}{HTML}{22624D}
+\definecolor{removed}{HTML}{943E36}
+\usepackage[colorlinks=true,urlcolor=ink,linkcolor=ink]{hyperref}
+\urlstyle{same}
+\pagestyle{fancy}\fancyhf{}
+\lhead{\small tcpyPI PR\,\#\prnum}\rhead{\small\textit{\shorttitle}}
+\rfoot{\small\thepage}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt plus 1pt minus 1pt}
+\setlength{\abovedisplayskip}{7pt}\setlength{\belowdisplayskip}{7pt}
+\setlength{\abovedisplayshortskip}{4pt}\setlength{\belowdisplayshortskip}{5pt}
+\renewcommand{\arraystretch}{1.18}
+\newcommand{\titleblock}[2]{{\LARGE\bfseries #1\par}\smallskip{\large #2\par}\smallskip
+{\small\href{https://github.com/dgilford/tcpyPI/pull/\prnum}{dgilford/tcpyPI pull request \#\prnum}\quad
+\href{https://github.com/dgilford/tcpyPI/tree/\reporthead}{head \texttt{\shorthead}}\quad 4 December 2026\par}
+\medskip\hrule\medskip}
+\newcommand{\cd}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\blob}[1]{https://github.com/dgilford/tcpyPI/blob/#1}
+\newcommand{\sourceurl}{\blob{\reporthead}}
+\newcommand{\srclink}[4]{\href{\blob{#1}/src/tcpyPI/pi.py\#L#2-L#3}{#4}}
+\newcommand{\lines}[3]{\href{\sourceurl/src/tcpyPI/pi.py\#L#1-L#2}{#3}}
+\newcommand{\tests}[4]{\href{\sourceurl/tests/#1\#L#2-L#3}{#4}}
+\newcommand{\commitlink}[2]{\href{https://github.com/dgilford/tcpyPI/commit/#1}{#2}}
+\newcommand{\Rd}{R_{\mathrm d}}
+\newcommand{\Rv}{R_{\mathrm v}}
+\newcommand{\cpd}{c_{p\mathrm d}}
+\newcommand{\cpv}{c_{p\mathrm v}}
+\newcommand{\cl}{c_\ell}
+\newcommand{\Cs}{C^*}
+\newcommand{\pp}{p_{\mathrm p}}
+\newcommand{\rp}{r_{\mathrm p}}
+\newcommand{\Tp}{T_{\mathrm p}}
+\newcommand{\po}{p_{\mathrm O}}
+\newcommand{\To}{T_{\mathrm O}}
+\newcommand{\ts}{T_{\mathrm s}}
+\newcommand{\U}{\mathrm{J\,kg^{-1}}}
+\newcommand{\SU}{\mathrm{J\,kg^{-1}\,K^{-1}}}
+\newcommand{\sunit}{\mathrm{hPa}}
+\newcommand{\bef}{\textcolor{removed}{\textit{Before}}}
+\newcommand{\aft}{\textcolor{added}{\textit{After}}}
+\newcommand{\tagline}[1]{{\small\sffamily\bfseries\color{ink}#1\par}\nobreak}
+\newcommand{\excerpt}[5]{\par\tagline{#1\quad #3\qquad\srclink{#2}{#4}{#5}{\ifnum#4=#5 line #4\else lines #4--#5\fi}}}
+\newcommand{\oldcode}{\excerpt{\bef}}
+\newcommand{\newcode}{\excerpt{\aft}}
+\newlength{\codechar}\settowidth{\codechar}{\footnotesize\ttfamily 0}
+\newcommand{\sourcebox}[1]{\par\noindent\begingroup\setlength{\fboxsep}{5pt}%
+\colorbox{codebg}{\begin{minipage}{\dimexpr\linewidth-2\fboxsep\relax}\footnotesize\ttfamily
+\setlength{\parskip}{0pt}\setlength{\parindent}{0pt}#1\end{minipage}}\endgroup\par}
+\newcommand{\sourcegap}{\vspace{2pt}\noindent\makebox[1.65em][r]{\scriptsize\color{muted}\ldots}\par\vspace{2pt}}
+\newcommand{\srcline}[4]{\noindent\makebox[1.65em][r]{\scriptsize\color{muted}#1}\hspace{.36em}%
+\makebox[.8em][l]{\ifx-#2\color{removed}\else\color{added}\fi#2}\hspace*{#3\codechar}\strut#4\par}
