@@ -33,7 +33,7 @@ Commit & Change & Sections\\\midrule
 Code & Symbol & Meaning and units\\\midrule
 \cd{TP}, \cd{RP}, \cd{PP} & $\Tp,\rp,\pp$ & Parcel launch temperature (K), mixing ratio ($\mathrm{kg\,kg^{-1}}$) and pressure ($\sunit$).\\
 \cd{S} & $S$ & Launch reversible specific entropy per unit dry air mass ($\SU$).\\
-\cd{PLCL} (\bef) & $p_{\mathrm{LCL}}^{\mathrm{emp}}$ & Empirical Bolton lifted condensation pressure from \cd{utilities.e_pLCL} ($\sunit$).\\
+\cd{PLCL} (\bef) & $p_{\mathrm{LCL}}^{\mathrm{emp}}$ & Empirical lifted condensation pressure ($\sunit$) from \cd{utilities.e_pLCL}, as in Emanuel's \cd{pcmin}: $\pp\,\mathrm{RH}_{\mathrm p}^{\,\chi}$ with $\chi=\Tp/(1669-122\,\mathrm{RH}_{\mathrm p}-\Tp)$.\\
 \cd{EVP_J}, \cd{LOG_E} & $e_j,\ell_j$ & Unsaturated vapor pressure $\rp P_j/(\varepsilon+\rp)$ ($\sunit$) and $\ln(e_j/6.112)$ at level $P_j$.\\
 \cd{TG} (initial) & $T_{\mathrm{sat}}(P_j)$ & Exact saturation temperature at $(P_j,\rp)$ in K, where $e_s(T_{\mathrm{sat}}-273.15)=e_j$.\\
 \cd{SG} (initial) & $s_{\mathrm{sat}}(P_j)$ & Reversible specific entropy \cd{entropy_S}$(T_{\mathrm{sat}},\rp,P_j)$ at saturation ($\mathrm{RH}=1$, $\SU$).\\
@@ -162,7 +162,7 @@ evaluation across both branches.
 Launch the boundary-layer parcel (\cd{CAPEM}) at $\pp=987.5\ \sunit$ on the
 \tests{test_outflow_source.py}{50}{71}{Arabian Sea sounding} ($\Tp=300.3200\ \mathrm K$,
 $\rp=0.01218220\ \mathrm{kg\,kg^{-1}}$, $\mathrm{RH}_{\mathrm p}=0.526704$,
-$S=4041.847358\ \SU$). Bolton's formula gives $p_{\mathrm{LCL}}^{\mathrm{emp}}=851.9864\ \sunit$,
+$S=4041.847358\ \SU$). The empirical \cd{e_pLCL} formula gives $p_{\mathrm{LCL}}^{\mathrm{emp}}=851.9864\ \sunit$,
 whereas exact entropy saturation $s_{\mathrm{sat}}(p_{\mathrm{LCL}}^*)=S$ occurs higher up at
 $p_{\mathrm{LCL}}^*=846.5386\ \sunit$.
 
