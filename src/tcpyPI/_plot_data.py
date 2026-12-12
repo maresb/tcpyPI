@@ -11,10 +11,11 @@ import numpy as np
 
 from ._column import (
     ColumnContext,
-    RmwState,
-    _eval_ctx_residual,
-    compute_p_floor,
-    pressure_drop,
+    Point,
+    evaluate_point,
+    make_column_context,
+    pressure_from_cape,
+    valid_surface,
 )
 from ._potential_intensity import PotentialIntensityOptions, potential_intensity
 from .constants import EMANUEL_THERMO, ThermoConstants
@@ -25,7 +26,11 @@ from .parcel import (
     lift_parcel_prepared,
     step_parcel_level,
 )
-from .status import PARCEL_FAILURE_MIN, PARCEL_OK, PARCEL_TOP_TRUNCATED, PotentialIntensityStatus
+from .status import (
+    PARCEL_FAILURE_MIN,
+    STATUS_OK,
+    PotentialIntensityStatus,
+)
 from .thermodynamics import (
     density_temperature,
     latent_heat,
@@ -410,13 +415,13 @@ def trace_parcel_profile(
 class _BranchTrack:
     """One candidate LNB followed across consecutive scan pressures."""
 
-    def __init__(self, n_points: int, p_lnb: float) -> None:
+    def __init__(self, n_points: int, k: int, p_lnb: float) -> None:
         self.work = np.full(n_points, np.nan)
         self.f = np.full(n_points, np.nan)
         self.p_outflow = np.full(n_points, np.nan)
         self.selected = np.zeros(n_points, dtype=bool)
         self.t_outflow: list[float] = []
-        self.last_k = -99
+        self.last_k = k
         self.last_p_lnb = p_lnb
 
 
@@ -450,7 +455,7 @@ def _build_candidate_branches(
                     best_t = t_i
             if best_t == -1:
                 best_t = len(tracks)
-                tracks.append(_BranchTrack(n_pts, cand.p_lnb_pa))
+                tracks.append(_BranchTrack(n_pts, k, cand.p_lnb_pa))
             claimed.add(best_t)
             trk = tracks[best_t]
             trk.last_k = k
@@ -460,19 +465,14 @@ def _build_candidate_branches(
             trk.t_outflow.append(cand.t_outflow_k)
             trk.selected[k] = cand.is_selected
 
-            # Candidate-branch residual F_c(p) = G_c(p) - p using BE02 pressure_drop() with
+            # Candidate-branch residual F_c(p) = G_c(p) - p using BE02 with
             # CAPE*(p) = max_j W_j(p) and candidate outflow temperature T_{O,c}(p):
             cape_b = float(cape_boundary[k]) if math.isfinite(cape_boundary[k]) else 0.0
             cape_s = max(0.0, cand.work_j_kg)
             if math.isfinite(cape_star[k]):
                 cape_s = float(cape_star[k])
             rat = (ctx.sst / cand.t_outflow_k) if opts.dissipative_heating else 1.0
-            status = PARCEL_TOP_TRUNCATED if cand.is_top_truncated else PARCEL_OK
-            # Only the CAPEs, ``rat`` and ``tv_surface`` enter pressure_drop(); the outflow level
-            # is recorded and the remaining RmwState fields (the LFCs) are fillers.
-            outflow = (cand.t_outflow_k, cand.p_lnb_pa, math.nan, math.nan, status)
-            state = RmwState(cape_b, cape_s, rat, tv_surf, *outflow, 0, True)
-            g_c = pressure_drop(state, ctx.cape_ambient, ctx.p_msl, opts.ck_cd, thermo.rd, 0.5)
+            g_c = pressure_from_cape(cape_b, cape_s, rat, tv_surf, ctx, eye_weight=0.5)
             trk.f[k] = g_c - pk
 
     # Keep tracks seen at least twice, ordered from shallow (high outflow pressure) to deep.
@@ -487,62 +487,49 @@ def _build_candidate_branches(
         else:
             role = "deep" if i == len(valid) - 1 else "mid"
         t_outflow = float(np.mean(trk.t_outflow))
-        curves = (p_seq.copy(), trk.work, trk.f, trk.p_outflow, t_outflow, trk.selected, role)
-        branches.append(CandidateBranchCurve(*curves))
+        branches.append(
+            CandidateBranchCurve(
+                p_rmw_pa=p_seq.copy(),
+                work_j_kg=trk.work,
+                f_pa=trk.f,
+                p_outflow_pa=trk.p_outflow,
+                t_outflow_k=t_outflow,
+                selected_mask=trk.selected,
+                role=role,
+            )
+        )
     return tuple(branches)
 
 
-class _ScanPoint(NamedTuple):
-    """One residual evaluation, in ``FixedPointScanCurves`` field order (``nan`` where invalid)."""
-
-    p_rmw_pa: float
-    f_pa: float
-    g_pa: float
-    p_outflow_pa: float
-    t_outflow_k: float
-    cape_star_j_kg: float
-    cape_boundary_j_kg: float
-
-
-def _scan_point(p_rmw: float, f: float, g: float, state: RmwState) -> _ScanPoint:
-    cape_star, cape_boundary = state.cape_saturated, state.cape_boundary
-    return _ScanPoint(p_rmw, f, g, state.p_outflow, state.t_outflow, cape_star, cape_boundary)
-
-
-def _bisect_outflow_jump(ctx: ColumnContext, prev: _ScanPoint, cur: _ScanPoint) -> list[_ScanPoint]:
+def _bisect_outflow_jump(ctx: ColumnContext, prev: Point, cur: Point) -> list[Point]:
     """Bisect an outflow-level jump between two scan points down to its two edges.
 
     Returns the high-pressure edge then the low-pressure edge, or ``[]`` when the outflow
     level does not jump between ``prev`` and ``cur`` or the residual stays continuous.
     """
-    po_prev, po_cur = prev.p_outflow_pa, cur.p_outflow_pa
+    po_prev, po_cur = prev.state.p_outflow, cur.state.p_outflow
     both_finite = math.isfinite(po_prev) and math.isfinite(po_cur)
     if both_finite:
         is_jump = abs(math.log(po_cur / po_prev)) > 0.015
     else:
         is_jump = math.isfinite(po_prev) != math.isfinite(po_cur)
-    if not (is_jump and math.isfinite(prev.f_pa) and math.isfinite(cur.f_pa)):
+    if not (is_jump and math.isfinite(prev.f) and math.isfinite(cur.f)):
         return []
 
-    p_a, p_b = cur.p_rmw_pa, prev.p_rmw_pa
+    low, high = cur, prev
     for _ in range(38):
-        p_mid = 0.5 * (p_a + p_b)
-        po_mid = _eval_ctx_residual(p_mid, ctx)[1].p_outflow
+        mid = evaluate_point(0.5 * (low.p + high.p), ctx)
+        po_mid = mid.state.p_outflow
         if both_finite and math.isfinite(po_mid):
             on_prev_side = abs(po_mid - po_prev) < 0.25 * abs(po_cur - po_prev)
         else:
             on_prev_side = math.isfinite(po_mid) == math.isfinite(po_prev)
         if on_prev_side:
-            p_b = p_mid
+            high = mid
         else:
-            p_a = p_mid
-    f_a, state_a = _eval_ctx_residual(p_a, ctx)
-    f_b, state_b = _eval_ctx_residual(p_b, ctx)
-    if abs(f_b - f_a) > 1.0:
-        return [
-            _scan_point(p_b, f_b, f_b + p_b, state_b),
-            _scan_point(p_a, f_a, f_a + p_a, state_a),
-        ]
+            low = mid
+    if abs(high.f - low.f) > 1.0:
+        return [high, low]
     return []
 
 
@@ -574,36 +561,15 @@ def scan_fixed_point_curve(
     n_points: int = 200,
 ) -> FixedPointScanCurves | None:
     """Scan ``F(p_rmw) = G(p_rmw) - p_rmw`` and candidate branches across ``[p_lo, msl]``."""
-    if not (math.isfinite(sst) and math.isfinite(msl)) or len(env.p) < 2:
+    if len(env.p) < 2 or not valid_surface(sst, msl):
         return None
-    if sst <= 100.0 or sst >= 373.15 or msl <= 0.0:
+    ctx, status = make_column_context(sst, msl, env, options._to_kernel_options(), thermo)
+    if status != STATUS_OK or ctx.p_floor >= msl:
         return None
-    es_sst = saturation_vapor_pressure(sst, thermo)
-    ev_surf = vapor_pressure(float(env.R[0]), msl, thermo)
-    if max(es_sst, ev_surf) >= min(msl, float(env.p[0])):
-        return None
-    asc_amb = lift_parcel_prepared(
-        float(env.T[0]), float(env.R[0]), float(env.p[0]), env, options.pseudo_adiabatic, thermo
-    )
-    if asc_amb.status >= PARCEL_FAILURE_MIN:
-        return None
-    kopts = options._to_kernel_options()
-    p_floor = float(compute_p_floor(es_sst, ev_surf, env, kopts.p_rmw_min, thermo))
-    if p_floor >= msl:
-        return None
-    cape_amb = float(asc_amb.cape)
-    ctx = ColumnContext(sst, es_sst, ev_surf, env, cape_amb, msl, p_floor, kopts, thermo)
     if p_min_scan_pa is None:
         p_min_scan_pa = _auto_scan_floor_pa(ctx, options)
-
-    grid: list[_ScanPoint] = []
-    for p_rmw in np.linspace(msl, max(p_floor, float(p_min_scan_pa)), n_points).tolist():
-        f_val, state = _eval_ctx_residual(p_rmw, ctx)
-        if state.ok:
-            g_val = pressure_drop(state, cape_amb, msl, kopts.ck_cd, thermo.rd, 0.5)
-            grid.append(_scan_point(p_rmw, f_val, g_val, state))
-        else:
-            grid.append(_ScanPoint(p_rmw, *([math.nan] * 6)))
+    pressures = np.linspace(msl, max(ctx.p_floor, float(p_min_scan_pa)), n_points)
+    grid = [evaluate_point(p, ctx) for p in pressures.tolist()]
 
     # Insert the two bisected edges of every outflow-level jump between neighbouring grid points.
     points = grid[:1]
@@ -615,12 +581,17 @@ def scan_fixed_point_curve(
             jump_indices.append(len(points) - 1)
         points.append(cur)
 
-    curves = {
-        name: np.array([point[i] for point in points], dtype=np.float64)
-        for i, name in enumerate(_ScanPoint._fields)
-    }
-    branches = _build_candidate_branches(
-        curves["p_rmw_pa"], curves["cape_boundary_j_kg"], curves["cape_star_j_kg"], ctx
+    p_rmw = np.array([point.p for point in points])
+    boundary = np.array([point.state.cape_boundary for point in points])
+    saturated = np.array([point.state.cape_saturated for point in points])
+    return FixedPointScanCurves(
+        p_rmw_pa=p_rmw,
+        f_pa=np.array([point.f for point in points]),
+        g_pa=np.array([point.g for point in points]),
+        p_outflow_pa=np.array([point.state.p_outflow for point in points]),
+        t_outflow_k=np.array([point.state.t_outflow for point in points]),
+        cape_star_j_kg=saturated,
+        cape_boundary_j_kg=boundary,
+        jump_indices=np.asarray(jump_indices, dtype=np.int64),
+        branches=_build_candidate_branches(p_rmw, boundary, saturated, ctx),
     )
-    jumps = np.asarray(jump_indices, dtype=np.int64)
-    return FixedPointScanCurves(**curves, jump_indices=jumps, branches=branches)

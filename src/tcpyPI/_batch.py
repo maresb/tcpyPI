@@ -16,6 +16,7 @@ import numpy as np
 from ._bounds import launch_pressure_cap
 from ._column import (
     _DISTINCT_ROOT_SEP_PA,
+    _MIN_VALID_SST_K,
     ColumnSolution,
     KernelOptions,
     SearchOutcome,
@@ -24,6 +25,7 @@ from ._column import (
     evaluate_point,
     make_column_context,
     predict_root,
+    valid_surface,
 )
 from ._equilibria import highest_equilibrium, is_only_equilibrium, lowest_equilibrium
 from ._numba import njit, prange
@@ -43,10 +45,6 @@ from .status import (
 # 64 columns * 1 byte (uint8 status) == 64 bytes (one CPU cache line), preventing false sharing.
 _TILE_COLS: int = 64
 _MAX_WORKERS: int = 192
-
-# --- Physical sanity bounds for column SST (kelvin) ---
-_MIN_VALID_SST_K: float = 100.0
-_MAX_VALID_SST_K: float = 373.15
 
 
 class BatchInputs(NamedTuple):
@@ -111,9 +109,7 @@ def solve_pi_column(
     )
     if prep_code != STATUS_OK:
         return _failed_column(prep_code, 0, TIER_NOT_RUN)
-    if not math.isfinite(sst) or sst <= _MIN_VALID_SST_K or sst >= _MAX_VALID_SST_K:
-        return _failed_column(STATUS_UNPHYSICAL_INPUT, 0, TIER_NOT_RUN)
-    if not math.isfinite(p_msl) or p_msl <= 0.0:
+    if not valid_surface(sst, p_msl):
         return _failed_column(STATUS_UNPHYSICAL_INPUT, 0, TIER_NOT_RUN)
     ctx, ctx_status = make_column_context(sst, p_msl, env, opts, thermo)
     if ctx_status != STATUS_OK:

@@ -49,14 +49,11 @@ from tcpyPI._column import (
     RmwState,
     SearchOutcome,
     _classify_equilibrium_status,
-    _eval_ctx_residual,
     _exhausted,
     _has_outflow_jump,
     evaluate_point,
-    evaluate_rmw_state,
     make_column_context,
     predict_root,
-    pressure_drop,
 )
 from tcpyPI._equilibria import (
     _outflow_switch_sides,
@@ -175,7 +172,7 @@ def _candidate(fx, **options):
 def _g_secant_slopes(ctx, a, b, n):
     """Secant slopes of ``G`` between ``n`` evenly spaced points of ``[a, b]``."""
     xs = np.linspace(a, b, n)
-    gs = np.array([_eval_ctx_residual(float(x), ctx)[0] + float(x) for x in xs])
+    gs = np.array([evaluate_point(float(x), ctx).g for x in xs])
     return np.diff(gs) / np.diff(xs)
 
 
@@ -361,11 +358,9 @@ def test_choice_c1_hypercane_turnover_and_narrow_hump():
     # F crosses zero twice there (a stable hurricane root above an unstable hypercane-branch
     # root); the solver must return the highest-pressure one.
     ctx = _column_context(warm, **options)
-    column = (ctx.sst, ctx.es_sst, ctx.ev_surface, ctx.env, ctx.opts, EMANUEL_THERMO)
 
     def residual(p: float) -> float:
-        state = evaluate_rmw_state(p, *column)
-        return pressure_drop(state, ctx.cape_ambient, ctx.p_msl, 1.5, EMANUEL_THERMO.rd, 0.5) - p
+        return evaluate_point(p, ctx).f
 
     p_scan = np.linspace(8_000.0, 35_000.0, 120)
     f_scan = np.array([residual(float(pv)) for pv in p_scan])
@@ -702,10 +697,10 @@ def test_slope_bound_certifies_the_single_outflow_switch_at_the_sawtooth_jump():
     p_split = slopes.p_split
     dg_lo, dg_hi = slopes.lower
     dg_lo_up, dg_hi_up = slopes.upper
-    g = {p: _eval_ctx_residual(p, ctx)[0] + p for p in (a, a + 0.5, b - 0.5, b)}
+    g = {p: evaluate_point(p, ctx).g for p in (a, a + 0.5, b - 0.5, b)}
     # The outflow level is the cold upper block below the jump and the warm lower block above.
-    assert _eval_ctx_residual(a + 0.5, ctx)[1].p_outflow < p_split
-    assert _eval_ctx_residual(b - 0.5, ctx)[1].p_outflow > p_split
+    assert evaluate_point(a + 0.5, ctx).state.p_outflow < p_split
+    assert evaluate_point(b - 0.5, ctx).state.p_outflow > p_split
     assert dg_lo_up <= (g[a + 0.5] - g[a]) / 0.5 <= dg_hi_up
     assert dg_lo <= (g[b] - g[b - 0.5]) / 0.5 <= dg_hi
     assert dg_lo_up > 1.0 > 0.0 > dg_hi
@@ -719,9 +714,9 @@ def test_slope_bound_certifies_the_single_outflow_switch_at_the_sawtooth_jump():
 def test_lowest_equilibrium_finds_a_wedge_narrower_than_a_sweep_cell(ck_cd):
     """The upward sweep, started below the jump where ``F < 0``, finds the same wedge."""
     ctx = _column_context(_sawtooth_sounding(), ck_cd=ck_cd)
-    f_below, s_below = _eval_ctx_residual(93_126.0, ctx)
-    f_above, s_above = _eval_ctx_residual(93_128.0, ctx)
-    assert s_below.ok and s_above.ok and f_below < -2000.0 and -2.0 < f_above < 0.0
+    below = evaluate_point(93_126.0, ctx)
+    above = evaluate_point(93_128.0, ctx)
+    assert below.state.ok and above.state.ok and below.f < -2000.0 and -2.0 < above.f < 0.0
     search = lowest_equilibrium(93_126.0, 93_128.0, _exhausted(0, SolverTier.ORDINARY), ctx)
     assert search.tier == SolverTier.EXCEPTIONAL
     assert search.outcome == SearchOutcome.FOUND
@@ -744,9 +739,9 @@ def test_switch_bisection_stops_once_the_sign_of_f_is_settled_on_both_sides():
     low_branch = lo.state.p_outflow > slopes.p_split
     assert low_branch != (hi.state.p_outflow > slopes.p_split)
     for p in np.linspace(lo.p, hi.p, 41):
-        f, state = _eval_ctx_residual(p, ctx)
-        same_side_as_lo = (state.p_outflow > slopes.p_split) == low_branch
-        assert (f < 0.0) == same_side_as_lo
+        point = evaluate_point(p, ctx)
+        same_side_as_lo = (point.state.p_outflow > slopes.p_split) == low_branch
+        assert (point.f < 0.0) == same_side_as_lo
     # The sweep finds the root above the switch without closing onto the switch.
     search = lowest_equilibrium(93_126.0, 93_140.0, _exhausted(0, SolverTier.ORDINARY), ctx)
     assert search.outcome == SearchOutcome.FOUND
@@ -1380,8 +1375,8 @@ def test_de_counterexample_2a_cat_clamp_kink_is_inside_the_slope_bound():
     r = np.array([0.0121, 0.001, 0.00001])
     fx = SoundingFixture("de2a", 299.61, 101_000.0, p, t, r)
     ctx = _column_context(fx, ck_cd=11.427, pseudo_adiabatic=True, p_top=10_000.0)
-    f_lo, _ = _eval_ctx_residual(28_500.0, ctx)
-    f_hi, _ = _eval_ctx_residual(29_000.0, ctx)
+    f_lo = evaluate_point(28_500.0, ctx).f
+    f_hi = evaluate_point(29_000.0, ctx).f
     assert f_lo + 28_500.0 < ctx.p_msl == f_hi + 29_000.0  # the kink lies in between
 
     dg_lo, dg_hi, ok = g_slope_bounds(28_500.0, 29_000.0, ctx)
@@ -1406,7 +1401,7 @@ def test_de_counterexample_2b_condensate_loading_s_inflection_is_enclosed():
     options = {"ck_cd": 8.221, "pseudo_adiabatic": False, "p_top": 10_000.0}
     ctx = _column_context(fx, **options)
     grid = np.linspace(70_100.0, 94_100.0, 50)
-    df = np.diff(np.array([_eval_ctx_residual(float(gp), ctx)[0] for gp in grid]))
+    df = np.diff(np.array([evaluate_point(float(gp), ctx).f for gp in grid]))
     assert int(np.sum(df[:-1] * df[1:] < 0.0)) >= 2  # F' changes sign twice
 
     found_inflection_box = False
@@ -1482,7 +1477,7 @@ def test_bounds_hold_on_sampled_spans():
             g_free = g_lower_bound_without_ascent(float(u_r), float(v_r), t_warmest, ctx)
             assert ok_g and ok_f
             for gp in np.linspace(u_r, v_r, 15):
-                g_val = _eval_ctx_residual(float(gp), ctx)[0] + float(gp)
+                g_val = evaluate_point(float(gp), ctx).g
                 assert g_min <= g_val <= g_max
                 assert g_fast <= g_val
                 assert g_free <= g_val
@@ -1503,9 +1498,9 @@ def test_bounds_hold_on_sampled_spans():
             narrow_checked += 1
             for gp in np.linspace(u_s + 0.1 * (v_s - u_s), v_s - 0.1 * (v_s - u_s), 7):
                 eps_p = 1e-4
-                fp1, _ = _eval_ctx_residual(float(gp - eps_p), ctx)
-                fp2, _ = _eval_ctx_residual(float(gp + eps_p), ctx)
-                gp_num = ((fp2 + float(gp + eps_p)) - (fp1 + float(gp - eps_p))) / (2.0 * eps_p)
+                g1 = evaluate_point(float(gp - eps_p), ctx).g
+                g2 = evaluate_point(float(gp + eps_p), ctx).g
+                gp_num = (g2 - g1) / (2.0 * eps_p)
                 assert dg_lo - 1e-6 <= gp_num <= dg_hi + 1e-6
 
         # Wide spans that cross sounding levels, lifting-condensation kinks and outflow layers.
@@ -1532,7 +1527,7 @@ def test_dry_surface_bounds_include_the_launch_point_and_nearby_slopes():
     ctx = _column_context(EXAMPLE._replace(r=_with(EXAMPLE.r, 0, 0.0)))
     a, b = 92_600.0, 92_610.0
     lo, hi, ok = exact_g_interval_bounds(a, a, ctx)
-    assert ok and lo <= a + _eval_ctx_residual(a, ctx)[0] <= hi
+    assert ok and lo <= evaluate_point(a, ctx).g <= hi
     d_lo, d_hi, ok = g_slope_bounds(a, b, ctx)
     slopes = _g_secant_slopes(ctx, a, b, 11)
     assert ok and d_lo <= slopes.min() <= slopes.max() <= d_hi

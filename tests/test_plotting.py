@@ -363,9 +363,8 @@ def test_plot_sounding_pint_quantities() -> None:
 def test_plotting_curves_and_selected_candidates_match_solver() -> None:
     """Verify parcel work curve, selected candidate, and fixed-point branches match the solver."""
     from fixtures import SOUNDING_FIXTURES
-    from tcpyPI._column import ColumnContext, _eval_ctx_residual, compute_p_floor
+    from tcpyPI._column import evaluate_point, make_column_context
     from tcpyPI.parcel import lift_parcel_prepared
-    from tcpyPI.thermodynamics import vapor_pressure
 
     # 1. Coarse subsampled sounding (example[::8]): plotted work at p_outflow == CAPE*!
     fx = SOUNDING_FIXTURES["example"]
@@ -464,25 +463,18 @@ def test_plotting_curves_and_selected_candidates_match_solver() -> None:
         n_points=60,
     )
     assert fp is not None
-    es_m = saturation_vapor_pressure(float(multi["sst_k"]), EMANUEL_THERMO)
-    ev_m = vapor_pressure(float(env_m.R[0]), float(multi["msl_pa"]), EMANUEL_THERMO)
-    camb_m = lift_parcel_prepared(
-        float(env_m.T[0]), float(env_m.R[0]), float(env_m.p[0]), env_m, False, EMANUEL_THERMO
-    ).cape
-    ctx_m = ColumnContext(
-        sst=float(multi["sst_k"]),
-        es_sst=es_m,
-        ev_surface=ev_m,
-        env=env_m,
-        cape_ambient=camb_m,
-        p_msl=float(multi["msl_pa"]),
-        p_floor=compute_p_floor(es_m, ev_m, env_m, kopts_m.p_rmw_min),
-        opts=kopts_m,
-        thermo=EMANUEL_THERMO,
+    ctx_m, status = make_column_context(
+        float(multi["sst_k"]), float(multi["msl_pa"]), env_m, kopts_m, EMANUEL_THERMO
     )
-    for pv, fv in zip(fp.p_rmw_pa, fp.f_pa, strict=True):
-        f_ref, _ = _eval_ctx_residual(float(pv), ctx_m)
-        assert np.isclose(fv, f_ref, rtol=1e-12, atol=1e-11)
+    assert status == PotentialIntensityStatus.OK
+    for pv, fv, gv in zip(fp.p_rmw_pa, fp.f_pa, fp.g_pa, strict=True):
+        point = evaluate_point(float(pv), ctx_m)
+        assert fv == point.f
+        assert gv == point.g
+    assert any(branch.selected_mask.any() for branch in fp.branches)
+    for branch in fp.branches:
+        selected = branch.selected_mask
+        np.testing.assert_allclose(branch.f_pa[selected], fp.f_pa[selected], rtol=1e-12, atol=1e-10)
 
 
 def test_plot_sounding_includes_deep_stratospheric_outflow_and_accepts_fig() -> None:

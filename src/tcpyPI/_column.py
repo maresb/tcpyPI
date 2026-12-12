@@ -1,6 +1,6 @@
 """One column of the potential intensity problem: its residual ``F(p) = G(p) - p`` and a root.
 
-``make_column_context`` prepares a sounding, ``_eval_ctx_residual`` evaluates the eyewall map of
+``make_column_context`` prepares a sounding, ``evaluate_point`` evaluates the eyewall map of
 Bister & Emanuel (2002) at one candidate eyewall pressure, and ``predict_root`` finds one
 equilibrium by a Picard/secant march followed by Chandrupatla refinement. Whether that
 equilibrium is the only one is the business of ``_equilibria.py``.
@@ -40,6 +40,10 @@ from .thermodynamics import (
     saturation_vapor_pressure,
     vapor_pressure,
 )
+
+# --- Physical sanity bounds for column SST (kelvin) ---
+_MIN_VALID_SST_K: float = 100.0
+_MAX_VALID_SST_K: float = 373.15
 
 # --- Search-domain floor (pressures in Pa) ---
 # Safety margin above max(e_s(SST), e_s(T_0), e_v) so mixing_ratio(e, p) stays strictly finite
@@ -124,10 +128,11 @@ class ColumnContext(NamedTuple):
 
 
 class Point(NamedTuple):
-    """Pressure (Pa), residual F (Pa) and state evaluated together."""
+    """Pressure p, residual F and mapped pressure G (all Pa) with the evaluated state."""
 
     p: float
     f: float
+    g: float
     state: RmwState
 
 
@@ -221,6 +226,12 @@ def compute_p_floor(
 
 
 @njit
+def valid_surface(sst: float, p_msl: float) -> bool:
+    """Whether surface temperature (K) and sea-level pressure (Pa) permit a column solve."""
+    return _MIN_VALID_SST_K < sst < _MAX_VALID_SST_K and math.isfinite(p_msl) and p_msl > 0.0
+
+
+@njit
 def make_column_context(
     sst: float, p_msl: float, env: Environment, opts: KernelOptions, thermo: ThermoConstants
 ) -> tuple[ColumnContext, int]:
@@ -294,12 +305,12 @@ def evaluate_rmw_state(
 
 
 @njit
-def pressure_drop(
-    state: RmwState,
-    cape_ambient: float,
-    p_msl: float,
-    ck_cd: float,
-    rd: float,
+def pressure_from_cape(
+    cape_boundary: float,
+    cape_saturated: float,
+    rat: float,
+    tv_surface: float,
+    ctx: ColumnContext,
     eye_weight: float,
 ) -> float:
     """Compute surface pressure (Pa) from BE02 Eq. 4 & 12.
@@ -307,28 +318,30 @@ def pressure_drop(
     ``eye_weight = 0.5`` yields candidate eyewall pressure ``G(p_rmw)``;
     ``eye_weight = 0.5 * (1 + 1 / b)`` yields central minimum pressure ``pmin``.
     """
-    cat = (state.cape_boundary - cape_ambient) + eye_weight * ck_cd * state.rat * (
-        state.cape_saturated - state.cape_boundary
+    cat = (cape_boundary - ctx.cape_ambient) + eye_weight * ctx.opts.ck_cd * rat * (
+        cape_saturated - cape_boundary
     )
     if cat < 0.0:
         cat = 0.0
-    denom = rd * state.tv_surface
+    denom = ctx.thermo.rd * tv_surface
     exponent = -cat / denom
     if exponent < -700.0:
         return 0.0
-    return p_msl * math.exp(exponent)
+    return ctx.p_msl * math.exp(exponent)
 
 
 @njit
-def _eval_ctx_residual(p_cand: float, ctx: ColumnContext) -> tuple[float, RmwState]:
-    """Evaluate fixed-point residual ``F(p) = G(p) - p`` (Pa) and ``RmwState`` at ``p_cand``."""
+def evaluate_point(p: float, ctx: ColumnContext) -> Point:
+    """Evaluate G(p) and F(p) = G(p) - p at one eyewall pressure (Pa)."""
     state = evaluate_rmw_state(
-        p_cand, ctx.sst, ctx.es_sst, ctx.ev_surface, ctx.env, ctx.opts, ctx.thermo
+        p, ctx.sst, ctx.es_sst, ctx.ev_surface, ctx.env, ctx.opts, ctx.thermo
     )
     if not state.ok:
-        return math.nan, state
-    g_val = pressure_drop(state, ctx.cape_ambient, ctx.p_msl, ctx.opts.ck_cd, ctx.thermo.rd, 0.5)
-    return g_val - p_cand, state
+        return Point(p, math.nan, math.nan, state)
+    g = pressure_from_cape(
+        state.cape_boundary, state.cape_saturated, state.rat, state.tv_surface, ctx, 0.5
+    )
+    return Point(p, g - p, g, state)
 
 
 @njit
@@ -369,7 +382,9 @@ def _finalize_equilibrium(
     state = root.state_best
     opts = ctx.opts
     eye_weight = 0.5 * (1.0 + 1.0 / opts.eye_exponent)
-    pmin = pressure_drop(state, ctx.cape_ambient, ctx.p_msl, opts.ck_cd, ctx.thermo.rd, eye_weight)
+    pmin = pressure_from_cape(
+        state.cape_boundary, state.cape_saturated, state.rat, state.tv_surface, ctx, eye_weight
+    )
     cape_diff = state.cape_saturated - state.cape_boundary
 
     vmax = 0.0
@@ -419,12 +434,6 @@ def _has_outflow_jump(s_lo: RmwState, s_hi: RmwState, dissipative_heating: bool)
         or (math.isfinite(s_hi.p_next_plume) and s_lo.p_outflow < s_hi.p_next_plume)
         or abs(math.log(s_lo.p_outflow / s_hi.p_outflow)) > _LARGE_JUMP_LOG_P
     )
-
-
-@njit
-def evaluate_point(p: float, ctx: ColumnContext) -> Point:
-    f, state = _eval_ctx_residual(p, ctx)
-    return Point(p, f, state)
 
 
 @njit
@@ -503,8 +512,8 @@ def _refine_eyewall_root(
     ``|F|``; the two ends lie within the root tolerance of each other, and they differ by
     more than rounding only at a jump.
     """
-    a, f_a, state_a = left
-    b, f_b, state_b = right
+    a, f_a, state_a = left.p, left.f, left.state
+    b, f_b, state_b = right.p, right.f, right.state
     if f_a == 0.0:
         return _found(RefinedRoot(a, f_a, state_a, state_b, False), evals, tier)
     if f_b == 0.0:
@@ -532,7 +541,8 @@ def _refine_eyewall_root(
             if xt == x1 or xt == x2:
                 break
         evals += 1
-        ft, st = _eval_ctx_residual(xt, ctx)
+        point = evaluate_point(xt, ctx)
+        ft, st = point.f, point.state
         if not st.ok:
             return _search_failure(st.failure_status, evals, tier)
         if (ft >= 0.0) == (f1 >= 0.0):

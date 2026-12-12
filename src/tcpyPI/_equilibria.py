@@ -326,7 +326,7 @@ def highest_equilibrium(
             return _found(root, 0, tier)
         if lo >= cap:
             return _exhausted(0, tier)
-        negative = Point(cap, g_const - cap, surface.state)
+        negative = Point(cap, g_const - cap, g_const, surface.state)
 
     # d is the advancing boundary. The last evaluated negative point may lie above it.
     d = min(negative.p, p_neg)
