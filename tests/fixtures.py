@@ -347,6 +347,10 @@ SOUNDING_FIXTURES["zero_pi_subcritical"] = SOUNDING_FIXTURES["example"]._replace
 )
 
 
+HYBRID_NAMES = {"sst": "sst", "msl": "msl", "t": "t", "mixing_ratio": "q"}
+HYBRID_PRESSURE_ATTRS = {"units": "Pa", "long_name": "Air pressure on hybrid levels"}
+
+
 def hybrid_grid(xr, *, p_name="PMID", p_attrs=None, lev_attrs=None, time=False):
     """Two sites on hybrid levels whose pressures differ, with a nominal ``lev`` axis in hPa."""
     fx = SOUNDING_FIXTURES["example"]
