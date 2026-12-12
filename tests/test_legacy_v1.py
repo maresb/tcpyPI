@@ -20,6 +20,37 @@ from tcpyPI.legacy import (
     solve_temperature_from_entropy,
     utilities,
 )
+from tcpyPI.status import LegacyIFL, map_status_to_legacy_ifl
+
+
+def test_legacy_ifl_for_every_pi_status():
+    expected = {
+        PotentialIntensityStatus.OK: LegacyIFL.OK,
+        PotentialIntensityStatus.ZERO_NO_BUOYANCY: LegacyIFL.OK,
+        PotentialIntensityStatus.ZERO_SUBCRITICAL: LegacyIFL.OK,
+        PotentialIntensityStatus.OK_TOP_TRUNCATED: LegacyIFL.OK,
+        PotentialIntensityStatus.OK_OUTFLOW_AMBIGUOUS: LegacyIFL.OK,
+        PotentialIntensityStatus.OK_MULTIPLE_EQUILIBRIA: LegacyIFL.OK,
+        PotentialIntensityStatus.MISSING_SST: LegacyIFL.INPUT_REJECTED,
+        PotentialIntensityStatus.COLD_SST: LegacyIFL.INPUT_REJECTED,
+        PotentialIntensityStatus.UNPHYSICAL_INPUT: LegacyIFL.INPUT_REJECTED,
+        PotentialIntensityStatus.MISSING_PRESSURE: LegacyIFL.MISSING_DATA,
+        PotentialIntensityStatus.MISSING_TEMPERATURE: LegacyIFL.MISSING_DATA,
+        PotentialIntensityStatus.MISSING_SURFACE_HUMIDITY: LegacyIFL.MISSING_DATA,
+        PotentialIntensityStatus.MISSING_HUMIDITY: LegacyIFL.MISSING_DATA,
+        PotentialIntensityStatus.HYPERCANE_NO_EQUILIBRIUM: LegacyIFL.SOLVER_FAILURE,
+        PotentialIntensityStatus.SOLVER_NONCONVERGENCE: LegacyIFL.SOLVER_FAILURE,
+    }
+    assert set(expected) == set(PotentialIntensityStatus)
+    for status, flag in expected.items():
+        for code in (status, int(status), np.uint8(status)):
+            result = map_status_to_legacy_ifl(code)
+            assert type(result) is int and result == flag
+
+    grid = np.array(list(expected), dtype=np.uint8)[None, :]
+    flags = map_status_to_legacy_ifl(grid)
+    assert flags.dtype == np.int64
+    np.testing.assert_array_equal(flags, [list(expected.values())])
 
 
 def test_root_namespace_excludes_v1_symbols_and_gives_helpful_migration_errors():

@@ -20,7 +20,7 @@ from ..analyses import log_decompose_pi, pi_log_decomposition
 from ..constants import ThermoConstants, make_thermo_constants
 from ..parcel import _has_unphysical_supersaturation, lift_parcel_prepared, prepare_sounding
 from ..solvers import solve_saturated_temperature
-from ..status import ParcelStatus, PotentialIntensityStatus, map_status_to_legacy_ifl
+from ..status import LegacyIFL, ParcelStatus, PotentialIntensityStatus, map_status_to_legacy_ifl
 from ..thermodynamics import vapor_pressure
 from ..units import as_float_array
 from . import constants
@@ -224,7 +224,7 @@ def pi(
     )
     sstc_f = float(as_float_array(SSTC))
     if math.isnan(sstc_f) or sstc_f <= 5.0 or sstc_f > 100.0:
-        return float("nan"), float("nan"), 0, float("nan"), float("nan")
+        return math.nan, math.nan, LegacyIFL.INPUT_REJECTED.value, math.nan, math.nan
 
     tc_arr = as_float_array(TC)
     p_arr = as_float_array(P)
@@ -232,12 +232,12 @@ def pi(
     if p_arr.ndim != 1 or tc_arr.shape != p_arr.shape or r_arr.shape != p_arr.shape:
         raise ValueError("pi() expects matching 1D sounding arrays for P, TC, and R.")
 
-    # Preserve v1 unit-band check on TC (returns IFL=0 when TC is in kelvin or <= -173.15 C).
+    # Preserve the v1 unit check on TC (kelvin or <= -173.15 C).
     finite_tc = tc_arr[~np.isnan(tc_arr)]
     if finite_tc.size > 0 and (
         float(np.min(finite_tc + 273.15)) <= 100.0 or float(np.max(finite_tc)) > 100.0
     ):
-        return float("nan"), float("nan"), 0, float("nan"), float("nan")
+        return math.nan, math.nan, LegacyIFL.INPUT_REJECTED.value, math.nan, math.nan
 
     thermo = _current_legacy_thermo()
     opts = KernelOptions(

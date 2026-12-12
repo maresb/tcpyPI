@@ -67,7 +67,7 @@ class PotentialIntensityStatus(IntEnum):
     @property
     def is_ok(self) -> bool:
         """Return ``True`` when ``vmax`` and ``pmin`` represent a valid equilibrium."""
-        return int(self) < 10
+        return self <= VALID_STATUS_MAX
 
 
 VALID_STATUS_MAX: int = 9
@@ -128,21 +128,40 @@ def summarize_status_counts(
     }
 
 
-def map_status_to_legacy_ifl(status: int | np.ndarray) -> int | np.ndarray:
-    """Map v2 :class:`PotentialIntensityStatus` codes onto legacy v1 ``IFL`` ``{0, 1, 2, 3}``."""
-    if isinstance(status, (int, np.integer, PotentialIntensityStatus)):
-        code = int(status)
-        if code < 10:
-            return 1
-        if code in (10, 11, 24):
-            return 0
-        if code in (20, 21, 22, 23):
-            return 3
-        return 2
+class LegacyIFL(IntEnum):
+    """Flags returned by the v1-compatible :func:`tcpyPI.legacy.pi`."""
 
-    arr = np.asarray(status, dtype=np.uint8)
-    ifl = np.full(arr.shape, 2, dtype=np.int64)
-    ifl[arr < 10] = 1
-    ifl[(arr == 10) | (arr == 11) | (arr == 24)] = 0
-    ifl[(arr >= 20) & (arr <= 23)] = 3
-    return ifl
+    INPUT_REJECTED = 0
+    OK = 1
+    SOLVER_FAILURE = 2
+    MISSING_DATA = 3
+
+
+def _legacy_ifl(status: int) -> LegacyIFL:
+    if status <= VALID_STATUS_MAX:
+        return LegacyIFL.OK
+    # The v1 SST screen runs before the sounding is checked for missing data.
+    if status in (STATUS_MISSING_SST, STATUS_COLD_SST, STATUS_UNPHYSICAL_INPUT):
+        return LegacyIFL.INPUT_REJECTED
+    if status in (
+        STATUS_MISSING_PRESSURE,
+        STATUS_MISSING_TEMPERATURE,
+        STATUS_MISSING_SURFACE_HUMIDITY,
+        STATUS_MISSING_HUMIDITY,
+    ):
+        return LegacyIFL.MISSING_DATA
+    return LegacyIFL.SOLVER_FAILURE
+
+
+# Apply the same rule to a whole grid with one lookup per uint8 status.
+_IFL_BY_STATUS = np.array(
+    [_legacy_ifl(code) for code in range(np.iinfo(np.uint8).max + 1)], dtype=np.int64
+)
+
+
+def map_status_to_legacy_ifl(status: int | np.ndarray) -> int | np.ndarray:
+    """Map v2 :class:`PotentialIntensityStatus` codes to integer :class:`LegacyIFL` flags."""
+    if isinstance(status, (int, np.integer)):
+        return _legacy_ifl(int(status)).value
+    codes = np.asarray(status, dtype=np.uint8)
+    return np.asarray(_IFL_BY_STATUS[codes])
