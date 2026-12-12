@@ -66,6 +66,13 @@ class Parcel(NamedTuple):
     pseudo: bool
 
 
+class _OutflowPeak(NamedTuple):
+    """Upper bound on peak work (J/kg) and range of outflow temperatures (K)."""
+
+    max_work: float
+    temperature: Iv
+
+
 class Launch(NamedTuple):
     """Total-water launch state of a :class:`Parcel` at one launch pressure ``p``."""
 
@@ -505,11 +512,10 @@ def parcel_cape_and_tout_bounds(
 
     b_lo = (trho_pa_min - tv_node[1], band.trho_launch_max - tv_node[0])
     lp_lower = la.log_p
-    # Outflow candidates as (peak upper bound, T_min, T_max): four exact slots plus a hull of the
-    # remainder, so the final filter against cape_min needs no heap allocation.
-    unused = (-1.0, 0.0, 0.0)
-    cand0, cand1, cand2, cand3 = unused, unused, unused, unused
-    cand_rest = (-1.0, math.inf, -math.inf)
+    # Keep four peaks individually without allocating a list on each ascent.
+    # All later peaks share a conservative temperature interval.
+    unused = _OutflowPeak(-1.0, _EMPTY)
+    first, second, third, fourth, remaining = unused, unused, unused, unused, unused
     n_cand = 0
 
     for j in range(jmin_a, nlvl):
@@ -559,20 +565,19 @@ def parcel_cape_and_tout_bounds(
                     tc = _crossing_temperature_bounds(f, t_low, env.T[j])
                 else:
                     tc = _include(t_low, env.T[j])
-                cand = (pk_cand, tc[0], tc[1])
+                peak = _OutflowPeak(pk_cand, tc)
                 if n_cand == 0:
-                    cand0 = cand
+                    first = peak
                 elif n_cand == 1:
-                    cand1 = cand
+                    second = peak
                 elif n_cand == 2:
-                    cand2 = cand
+                    third = peak
                 elif n_cand == 3:
-                    cand3 = cand
+                    fourth = peak
                 else:
-                    cand_rest = (
-                        max(cand_rest[0], cand[0]),
-                        min(cand_rest[1], cand[1]),
-                        max(cand_rest[2], cand[2]),
+                    remaining = _OutflowPeak(
+                        max(remaining.max_work, peak.max_work),
+                        _hull(remaining.temperature, peak.temperature),
                     )
                 n_cand += 1
         if is_top and b_up[1] > 0.0:
@@ -586,9 +591,9 @@ def parcel_cape_and_tout_bounds(
         slack = _CANDIDATE_WORK_SLACK
         if band_may_hold_lnb and work_max_band + slack >= cape_min:
             tout = _hull(tout, t_band)
-        for cand in (cand0, cand1, cand2, cand3, cand_rest):
-            if cand[0] + slack >= cape_min:
-                tout = _hull(tout, (cand[1], cand[2]))
+        for peak in (first, second, third, fourth, remaining):
+            if peak.max_work + slack >= cape_min:
+                tout = _hull(tout, peak.temperature)
         if b_lo[1] > 0.0 and work[1] + slack >= cape_min:
             tout = _include(tout, t_top)
         if cape_min <= 0.0:

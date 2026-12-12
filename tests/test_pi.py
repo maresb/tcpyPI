@@ -1525,6 +1525,26 @@ def test_dry_surface_bounds_include_the_launch_point_and_nearby_slopes():
     assert ok and d_lo <= slopes.min() <= slopes.max() <= d_hi
 
 
+def test_outflow_bounds_include_a_winner_after_the_first_four_peaks():
+    """Eight alternating buoyancy layers put the winning peak in the last layer."""
+    p = np.geomspace(100_000.0, 10_000.0, 17)
+    buoyancy = np.where(np.arange(p.size) % 2, 8.0, -2.0)
+    fx = buoyancy_profile_sounding(
+        "eight_peaks", p, buoyancy, p_tie=95_000.0, r_surface=0.018, t_surface=299.0
+    )
+    ctx = _column_context(fx)
+    cape, tout, ok = parcel_cape_and_tout_bounds(
+        fx.sst, ctx.es_sst, 94_999.0, 95_001.0, ctx.env, False, True, EMANUEL_THERMO
+    )
+    assert ok
+    for launch in (94_999.0, 95_000.0, 95_001.0):
+        r = mixing_ratio(ctx.es_sst, launch, EMANUEL_THERMO)
+        ascent = lift_parcel_prepared(fx.sst, r, launch, ctx.env, False, EMANUEL_THERMO)
+        assert p[-1] < ascent.p_outflow < p[-2]
+        assert cape[0] <= ascent.cape <= cape[1]
+        assert tout[0] <= ascent.t_outflow <= tout[1] < fx.sst
+
+
 def test_cape_bounds_hold_at_the_ends_of_a_launch_interval():
     """The first trapezoid of an ascent starts at the launch, not at the bottom of the interval.
 
