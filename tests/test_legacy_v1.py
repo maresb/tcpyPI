@@ -53,6 +53,27 @@ def test_legacy_ifl_for_every_pi_status():
     np.testing.assert_array_equal(flags, [list(expected.values())])
 
 
+def test_v1_utility_imports_preserve_the_same_functions():
+    import tcpyPI.legacy.utilities as legacy
+    import tcpyPI.utilities as original
+
+    assert legacy is utilities
+    assert set(original.__all__) == tcpyPI._MOVED_V1_UTILITIES
+    for name in original.__all__:
+        assert getattr(original, name) is getattr(legacy, name)
+
+
+def test_v1_helpers_keep_their_pressure_reference_and_efficiency_convention():
+    from tcpyPI.thermodynamics import total_entropy
+
+    old = utilities.entropy_S(300.0, 0.01, 1000.0)
+    si = total_entropy(300.0, 0.01, 100_000.0)
+    assert old - si == pytest.approx(tcpyPI.EMANUEL_THERMO.rd * math.log(100.0), rel=1e-14)
+    # A warmer outflow gives negative efficiency. Only v2 masks the residual.
+    assert utilities.pi_diseq_resid(60.0, 300.0, 301.0) == pytest.approx(-1_204_000.0)
+    assert math.isnan(tcpyPI.disequilibrium(60.0, 300.0, 301.0))
+
+
 def test_root_namespace_excludes_v1_symbols_and_gives_helpful_migration_errors():
     v1_callables = (
         "pi",

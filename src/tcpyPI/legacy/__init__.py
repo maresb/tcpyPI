@@ -1,19 +1,20 @@
 """Deprecated v1 compatibility shims backed by the v2 SI potential intensity engine.
 
-All functions in this package emit :class:`DeprecationWarning` and accept the legacy
-v1 mixed meteorological units (``degC``, ``hPa``, ``g/kg`` for :func:`pi`; ``K``,
-``g/g``, ``hPa`` for :func:`cape`) alongside the historical v1 threshold defaults.
+The solver and analysis wrappers emit :class:`DeprecationWarning`. The v1
+functions accept mixed meteorological units (``degC``, ``hPa``, ``g/kg`` for :func:`pi`; ``K``,
+``g/g``, ``hPa`` for :func:`cape`) with the historical thresholds.
+The original helpers in :mod:`tcpyPI.legacy.utilities` remain available without warnings.
 """
 
 from __future__ import annotations
 
-import importlib
 import math
 import warnings
 from typing import Any
 
 import numpy as np
 
+from .. import analyses
 from .._batch import solve_pi_column
 from .._column import KernelOptions
 from ..analyses import log_decompose_pi, pi_log_decomposition
@@ -23,7 +24,7 @@ from ..solvers import solve_saturated_temperature
 from ..status import LegacyIFL, ParcelStatus, PotentialIntensityStatus, map_status_to_legacy_ifl
 from ..thermodynamics import vapor_pressure
 from ..units import as_float_array
-from . import constants
+from . import constants, utilities
 
 __all__ = [
     "analyses",
@@ -35,13 +36,6 @@ __all__ = [
     "solve_temperature_from_entropy",
     "utilities",
 ]
-
-
-def __getattr__(name: str) -> Any:
-    # Resolved on first use: tcpyPI.utilities imports this package for its constants.
-    if name in ("analyses", "utilities"):
-        return importlib.import_module(f"..{name}", __name__)
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def _current_legacy_thermo() -> ThermoConstants:
