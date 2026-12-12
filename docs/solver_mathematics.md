@@ -260,6 +260,19 @@ A bound that cannot be formed is traced to the evaluation that fails at one of i
 
 ### 5.4 The Driver (`solve_pi_column`)
 
+Each search reports `FOUND`, `EXHAUSTED` or `FAILED`. The driver interprets
+`EXHAUSTED` according to the range searched.
+
+| Search | What exhaustion means |
+| --- | --- |
+| Predictor | No candidate from the quick march. Start the full search. |
+| Highest equilibrium | No admissible equilibrium. Report `HYPERCANE_NO_EQUILIBRIUM`. |
+| Lowest equilibrium | No additional deep root. Keep the upper equilibrium. |
+
+A failed evaluation propagates its own status in all three cases. For example,
+the capped ERA5 sounding `era5_bimodal_capped_plume_2013` at `ck_cd=1.5`
+exhausts the predictor and then yields a valid equilibrium at 97,655 Pa.
+
 `diagnostics.solver_tier` records the highest stage reached, including on failure. Screening before the first pressure evaluation gives `NOT_RUN` ($-1$).
 
 | Stage | When the solver uses it |

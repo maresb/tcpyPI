@@ -9,6 +9,7 @@ equilibrium is the only one is the business of ``_equilibria.py``.
 from __future__ import annotations
 
 import math
+from enum import Enum, auto
 from typing import NamedTuple
 
 from ._bounds import launch_pressure_cap
@@ -22,7 +23,6 @@ from .status import (
     PARCEL_NO_BUOYANCY,
     PARCEL_SOLVER_NONCONVERGENCE,
     PARCEL_TOP_TRUNCATED,
-    STATUS_HYPERCANE_NO_EQUILIBRIUM,
     STATUS_MISSING_HUMIDITY,
     STATUS_OK,
     STATUS_OK_MULTIPLE_EQUILIBRIA,
@@ -32,6 +32,7 @@ from .status import (
     STATUS_UNPHYSICAL_INPUT,
     STATUS_ZERO_NO_BUOYANCY,
     STATUS_ZERO_SUBCRITICAL,
+    TIER_ORDINARY,
 )
 from .thermodynamics import (
     density_temperature,
@@ -122,30 +123,40 @@ class ColumnContext(NamedTuple):
     thermo: ThermoConstants
 
 
-class Bracket(NamedTuple):
-    """Sign-changing eyewall pressure bracket ``[a, b]`` with ``a <= b``."""
+class Point(NamedTuple):
+    """Pressure (Pa), residual F (Pa) and state evaluated together."""
 
-    found: bool
-    err: int
-    a: float
-    f_a: float
-    state_a: RmwState
-    b: float
-    f_b: float
-    state_b: RmwState
-    evals: int
+    p: float
+    f: float
+    state: RmwState
 
 
 class RefinedRoot(NamedTuple):
-    """Converged eyewall equilibrium or collapsed outflow-jump point."""
+    """Equilibrium pressure and residual, with both sides of any outflow jump."""
 
-    err: int
     p_rmw: float
     f_rmw: float
     state_best: RmwState
     state_other: RmwState
     is_jump: bool
-    evals: int
+
+
+class SearchOutcome(Enum):
+    """Only exhausting the full upper search establishes that no equilibrium exists."""
+
+    FOUND = auto()
+    EXHAUSTED = auto()
+    FAILED = auto()
+
+
+class SearchResult(NamedTuple):
+    """One search, including the work it did independently of earlier searches."""
+
+    outcome: SearchOutcome
+    root: RefinedRoot  # meaningful only for FOUND
+    failure_status: int  # meaningful only for FAILED
+    evaluations: int
+    tier: int
 
 
 class ColumnSolution(NamedTuple):
@@ -217,7 +228,7 @@ def make_column_context(
     es_sst = saturation_vapor_pressure(sst, thermo)
     es_t0 = saturation_vapor_pressure(env.T[0], thermo)
     ev_surface = vapor_pressure(env.R[0], p_msl, thermo)
-    status = 0
+    status = STATUS_OK
     cape_ambient = math.nan
     if max(es_sst, es_t0, ev_surface) >= min(p_msl, launch_pressure_cap(env, opts)):
         status = STATUS_UNPHYSICAL_INPUT
@@ -277,7 +288,7 @@ def evaluate_rmw_state(
         p_lfc=ascent_s.p_lfc,
         p_next_plume=ascent_s.p_next_plume,
         outflow_status=ascent_s.status,
-        failure_status=0,
+        failure_status=STATUS_OK,
         ok=True,
     )
 
@@ -411,62 +422,76 @@ def _has_outflow_jump(s_lo: RmwState, s_hi: RmwState, dissipative_heating: bool)
 
 
 @njit
-def _bracket_eyewall_pressure(
-    p_start: float,
-    f_start: float,
-    state_start: RmwState,
-    ctx: ColumnContext,
-) -> Bracket:
-    """Picard/secant march down from ``p_start`` (``f_start < 0``) to the first sign change.
+def evaluate_point(p: float, ctx: ColumnContext) -> Point:
+    f, state = _eval_ctx_residual(p, ctx)
+    return Point(p, f, state)
 
-    This is only a predictor for the common smooth case in which ``F`` rises monotonically
-    toward its upper root. It gives up (``found=False``) as soon as ``F`` stops rising or the
-    floor is reached; those columns, and any equilibrium a successful march stepped over, are
-    settled by the sweeps of ``_equilibria.py``.
+
+@njit
+def _found(root: RefinedRoot, evaluations: int, tier: int) -> SearchResult:
+    return SearchResult(SearchOutcome.FOUND, root, STATUS_OK, evaluations, tier)
+
+
+@njit
+def _empty_root() -> RefinedRoot:
+    # Numba needs the same return layout even for a search that yielded no root.
+    empty = _invalid_rmw_state(STATUS_OK)
+    return RefinedRoot(math.nan, math.nan, empty, empty, False)
+
+
+@njit
+def _exhausted(evaluations: int, tier: int) -> SearchResult:
+    return SearchResult(SearchOutcome.EXHAUSTED, _empty_root(), STATUS_OK, evaluations, tier)
+
+
+@njit
+def _search_failure(status: int, evaluations: int, tier: int) -> SearchResult:
+    return SearchResult(SearchOutcome.FAILED, _empty_root(), status, evaluations, tier)
+
+
+@njit
+def predict_root(surface: Point, ctx: ColumnContext) -> SearchResult:
+    """March down from sea level by Picard and secant steps to the first sign change.
+
+    Stop if F stops rising or the floor is reached. A miss here leaves the full
+    search open. Even a successful prediction can have skipped another equilibrium.
     """
-    p_prev, f_prev, state_prev = p_start, f_start, state_start
-    p_curr = p_start + f_start  # Picard step G(p_start): never overshoots while G' >= 0
-    if p_curr >= p_start:
-        p_curr = p_start * (1.0 - 1e-12)
-    p_curr = max(p_curr, _MAX_INITIAL_STEP_RATIO * p_start, ctx.p_floor)
+    if ctx.p_floor > surface.p:
+        return _exhausted(0, TIER_ORDINARY)
+    if abs(surface.f) <= _ROOT_TOL_PA:
+        root = RefinedRoot(surface.p, surface.f, surface.state, surface.state, False)
+        return _found(root, 0, TIER_ORDINARY)
+    if ctx.p_floor >= surface.p:
+        return _exhausted(0, TIER_ORDINARY)
 
+    prev = surface
+    p = prev.p + prev.f  # Picard step G(p_msl)
+    if p >= prev.p:
+        p = prev.p * (1.0 - 1e-12)
+    p = max(p, _MAX_INITIAL_STEP_RATIO * prev.p, ctx.p_floor)
     evals = 0
     for _ in range(_MAX_BRACKET_STEPS):
+        current = evaluate_point(p, ctx)
         evals += 1
-        f_curr, state_curr = _eval_ctx_residual(p_curr, ctx)
-        if not state_curr.ok or f_curr >= 0.0:
-            return Bracket(
-                state_curr.ok,
-                state_curr.failure_status,
-                p_curr,
-                f_curr,
-                state_curr,
-                p_prev,
-                f_prev,
-                state_prev,
-                evals,
-            )
-        if f_curr <= f_prev or p_curr <= ctx.p_floor:
+        if not current.state.ok:
+            return _search_failure(current.state.failure_status, evals, TIER_ORDINARY)
+        if current.f >= 0.0:
+            return _refine_eyewall_root(current, prev, ctx, evals, TIER_ORDINARY)
+        if current.f <= prev.f or p <= ctx.p_floor:
             break
-        slope = (f_curr - f_prev) / (p_curr - p_prev)
-        min_drop = max(_MIN_BRACKET_STEP_PA, min((1.0 - _BRACKET_STEP_MAX_RATIO) * p_curr, -f_curr))
-        p_next = min(p_curr - _SECANT_STEP_GAIN * (f_curr / slope), p_curr - min_drop)
-        p_next = max(p_next, _BRACKET_STEP_MIN_RATIO * p_curr, ctx.p_floor)
-        p_prev, f_prev, state_prev = p_curr, f_curr, state_curr
-        p_curr = p_next
-    return Bracket(False, 0, p_curr, 0.0, state_start, p_start, f_start, state_start, evals)
+        slope = (current.f - prev.f) / (p - prev.p)
+        min_drop = max(_MIN_BRACKET_STEP_PA, min((1.0 - _BRACKET_STEP_MAX_RATIO) * p, -current.f))
+        p_next = min(p - _SECANT_STEP_GAIN * (current.f / slope), p - min_drop)
+        p_next = max(p_next, _BRACKET_STEP_MIN_RATIO * p, ctx.p_floor)
+        prev = current
+        p = p_next
+    return _exhausted(evals, TIER_ORDINARY)
 
 
 @njit
 def _refine_eyewall_root(
-    a: float,
-    f_a: float,
-    state_a: RmwState,
-    b: float,
-    f_b: float,
-    state_b: RmwState,
-    ctx: ColumnContext,
-) -> RefinedRoot:
+    left: Point, right: Point, ctx: ColumnContext, evals: int, tier: int
+) -> SearchResult:
     """Refine the sign-changing bracket ``[a, b]`` via Chandrupatla (1997) IQI/bisection.
 
     A bracket that collapses onto a nonzero residual is a discontinuous outflow jump
@@ -478,17 +503,18 @@ def _refine_eyewall_root(
     ``|F|``; the two ends lie within the root tolerance of each other, and they differ by
     more than rounding only at a jump.
     """
+    a, f_a, state_a = left
+    b, f_b, state_b = right
     if f_a == 0.0:
-        return RefinedRoot(0, a, f_a, state_a, state_b, False, 0)
+        return _found(RefinedRoot(a, f_a, state_a, state_b, False), evals, tier)
     if f_b == 0.0:
-        return RefinedRoot(0, b, f_b, state_b, state_a, False, 0)
+        return _found(RefinedRoot(b, f_b, state_b, state_a, False), evals, tier)
     if (f_a >= 0.0) == (f_b >= 0.0):
-        return RefinedRoot(STATUS_SOLVER_NONCONVERGENCE, a, f_a, state_a, state_b, False, 0)
+        return _search_failure(STATUS_SOLVER_NONCONVERGENCE, evals, tier)
 
     x1, f1, s1 = a, f_a, state_a
     x2, f2, s2 = b, f_b, state_b
     x3, f3 = b, f_b
-    evals = 0
     for _ in range(_MAX_ROOT_ITERS):
         width = abs(x2 - x1)
         if width <= _ROOT_TOL_PA or f1 == 0.0:
@@ -508,7 +534,7 @@ def _refine_eyewall_root(
         evals += 1
         ft, st = _eval_ctx_residual(xt, ctx)
         if not st.ok:
-            return RefinedRoot(st.failure_status, x1, f1, s1, s2, False, evals)
+            return _search_failure(st.failure_status, evals, tier)
         if (ft >= 0.0) == (f1 >= 0.0):
             x3, f3 = x1, f1
         else:
@@ -517,45 +543,16 @@ def _refine_eyewall_root(
         x1, f1, s1 = xt, ft, st
 
     if abs(x2 - x1) > _MAX_CONVERGED_WIDTH_PA and f1 != 0.0 and f2 != 0.0:
-        return RefinedRoot(STATUS_SOLVER_NONCONVERGENCE, x1, f1, s1, s2, False, evals)
+        return _search_failure(STATUS_SOLVER_NONCONVERGENCE, evals, tier)
     p_plus = x1 if f1 >= 0.0 else x2
     if abs(f1) <= abs(f2):
         f_best, s_best, s_other = f1, s1, s2
     else:
         f_best, s_best, s_other = f2, s2, s1
     if abs(f_best) <= _JUMP_RESIDUAL_TOL_PA:
-        return RefinedRoot(0, p_plus, f_best, s_best, s_other, False, evals)
+        return _found(RefinedRoot(p_plus, f_best, s_best, s_other, False), evals, tier)
 
     s_lo, s_hi = (s1, s2) if x1 <= x2 else (s2, s1)
     if _has_outflow_jump(s_lo, s_hi, ctx.opts.dissipative_heating):
-        return RefinedRoot(0, p_plus, f_best, s_best, s_other, True, evals)
-    return RefinedRoot(STATUS_SOLVER_NONCONVERGENCE, p_plus, f_best, s_best, s_other, False, evals)
-
-
-@njit
-def _search_failure(status: int, state: RmwState) -> RefinedRoot:
-    return RefinedRoot(status, math.nan, math.nan, state, state, False, 0)
-
-
-@njit
-def predict_root(f_msl: float, state_msl: RmwState, ctx: ColumnContext) -> tuple[RefinedRoot, int]:
-    """Candidate equilibrium from the march and refinement, with no completeness claim.
-
-    ``err`` is 0 for a candidate, ``STATUS_HYPERCANE_NO_EQUILIBRIUM`` when the march found none,
-    and a failure status when an evaluation failed.
-    """
-    p_msl = ctx.p_msl
-    none = _search_failure(STATUS_HYPERCANE_NO_EQUILIBRIUM, state_msl)
-    if ctx.p_floor > p_msl:
-        return none, 0
-    if abs(f_msl) <= _ROOT_TOL_PA:
-        return RefinedRoot(0, p_msl, f_msl, state_msl, state_msl, False, 0), 0
-    if ctx.p_floor >= p_msl:
-        return none, 0
-    brk = _bracket_eyewall_pressure(p_msl, f_msl, state_msl, ctx)
-    if brk.err != 0:
-        return _search_failure(brk.err, state_msl), brk.evals
-    if not brk.found:
-        return none, brk.evals
-    r0 = _refine_eyewall_root(brk.a, brk.f_a, brk.state_a, brk.b, brk.f_b, brk.state_b, ctx)
-    return r0, brk.evals + r0.evals
+        return _found(RefinedRoot(p_plus, f_best, s_best, s_other, True), evals, tier)
+    return _search_failure(STATUS_SOLVER_NONCONVERGENCE, evals, tier)

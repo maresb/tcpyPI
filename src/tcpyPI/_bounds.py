@@ -10,7 +10,7 @@ See docs/solver_mathematics.md for the assumptions and floating-point limits.
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from ._numba import njit
 from ._parcel_bounds import (
@@ -158,41 +158,41 @@ def exact_g_interval_bounds(a: float, b: float, ctx: ColumnContext) -> tuple[flo
     return g_min, g_max, True
 
 
+class OutflowSlopes(NamedTuple):
+    """Bounds on G' for zero, one or two outflow branches, in altitude order.
+
+    With one branch, lower covers the entire cell. With two, the outflow
+    pressure exceeds p_split on the lower branch (Lemma 6).
+    """
+
+    branches: int
+    p_split: float
+    lower: Iv
+    upper: Iv
+
+
 @njit
 def g_slope_bounds(
     a: float, b: float, ctx: ColumnContext, uniqueness: bool = False
 ) -> tuple[float, float, bool]:
     """Enclose ``G'(p)`` (in the Lipschitz sense) on ``[a, b]`` without knowing the regime."""
-    n, _, dg_lo, dg_hi, _, _ = g_slope_bounds_by_outflow(
-        a, b, ctx, allow_switch=False, uniqueness=uniqueness
-    )
-    if n != 1:
-        return 0.0, 0.0, False
-    return dg_lo, dg_hi, True
+    slopes = g_slope_bounds_by_outflow(a, b, ctx, allow_switch=False, uniqueness=uniqueness)
+    lo, hi = slopes.lower
+    return lo, hi, slopes.branches == 1
 
 
 @njit
 def g_slope_bounds_by_outflow(
     a: float, b: float, ctx: ColumnContext, allow_switch: bool = True, uniqueness: bool = False
-) -> tuple[int, float, float, float, float, float]:
-    """Enclose ``G'(p)`` on ``[a, b]``, on either side of an outflow switch if there can be one.
-
-    Returns ``(n, p_split, dg_lo, dg_hi, dg_lo_upper, dg_hi_upper)``:
-
-    - ``n == 1``: ``G`` is continuous on ``[a, b]`` with slope in ``[dg_lo, dg_hi]``;
-    - ``n == 2``: the outflow level changes side of the pressure ``p_split`` once at most on
-      ``[a, b]`` (Lemma 6). ``G`` is continuous with slope in ``[dg_lo, dg_hi]`` over the launches
-      whose outflow pressure is above ``p_split``, and with slope in ``[dg_lo_upper,
-      dg_hi_upper]`` over the others; it can jump where the outflow level switches;
-    - ``n == 0``: no bound.
-    """
-    none = (0, 0.0, 0.0, 0.0, 0.0, 0.0)
+) -> OutflowSlopes:
+    """Enclose G' on [a, b], separately on each side of a possible outflow switch."""
+    none = OutflowSlopes(0, 0.0, _ZERO, _ZERO)
     env = ctx.env
     opts = ctx.opts
     thermo = ctx.thermo
     p_cap = launch_pressure_cap(env, opts)
     if a >= p_cap:
-        return 1, 0.0, 0.0, 0.0, 0.0, 0.0
+        return OutflowSlopes(1, 0.0, _ZERO, _ZERO)
     if b > p_cap:
         return none
     pseudo = opts.pseudo_adiabatic
@@ -209,9 +209,9 @@ def g_slope_bounds_by_outflow(
     cm, dcm = boundary.cape, boundary.lower.dcape
     dg = _g_slope_from_parcels(a, b, sat.cape, sat.lower, cm, dcm, ctx, uniqueness)
     if sat.branches == 1:
-        return 1, 0.0, dg[0], dg[1], 0.0, 0.0
+        return OutflowSlopes(1, 0.0, dg, _ZERO)
     dg_up = _g_slope_from_parcels(a, b, sat.cape, sat.upper, cm, dcm, ctx, False)
-    return 2, sat.p_split, dg[0], dg[1], dg_up[0], dg_up[1]
+    return OutflowSlopes(2, sat.p_split, dg, dg_up)
 
 
 @njit

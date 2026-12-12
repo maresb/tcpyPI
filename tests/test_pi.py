@@ -47,9 +47,12 @@ from tcpyPI._bounds import (
 from tcpyPI._column import (
     _DISTINCT_ROOT_SEP_PA,
     RmwState,
+    SearchOutcome,
     _classify_equilibrium_status,
     _eval_ctx_residual,
+    _exhausted,
     _has_outflow_jump,
+    evaluate_point,
     evaluate_rmw_state,
     make_column_context,
     predict_root,
@@ -164,10 +167,9 @@ def _column_context(fx, **options):
 def _candidate(fx, **options):
     """Column context, surface residual and state, and the predictor's candidate equilibrium."""
     ctx = _column_context(fx, **options)
-    f_msl, state_msl = _eval_ctx_residual(ctx.p_msl, ctx)
-    assert state_msl.ok
-    cand, _ = predict_root(f_msl, state_msl, ctx)
-    return ctx, f_msl, state_msl, cand
+    surface = evaluate_point(ctx.p_msl, ctx)
+    assert surface.state.ok
+    return ctx, surface, predict_root(surface, ctx)
 
 
 def _g_secant_slopes(ctx, a, b, n):
@@ -690,13 +692,16 @@ def test_outflow_jump_wedge_narrower_than_a_sweep_cell_holds_the_upper_equilibri
 
 def test_slope_bound_certifies_the_single_outflow_switch_at_the_sawtooth_jump():
     """Around the jump there is no bound on ``G'``, but one on either side of a single switch."""
-    ctx, _, _, _ = _candidate(_sawtooth_sounding(), ck_cd=_NARROW_WEDGE_CK_CD[0])
+    ctx = _column_context(_sawtooth_sounding(), ck_cd=_NARROW_WEDGE_CK_CD[0])
     a, b = 93_126.0, 93_128.0
     assert not g_slope_bounds(a, b, ctx)[2]
     assert not g_slope_bounds(a, b, ctx, uniqueness=True)[2]
-    assert g_slope_bounds_by_outflow(a, b, ctx, allow_switch=False)[0] == 0
-    n, p_split, dg_lo, dg_hi, dg_lo_up, dg_hi_up = g_slope_bounds_by_outflow(a, b, ctx)
-    assert n == 2
+    assert g_slope_bounds_by_outflow(a, b, ctx, allow_switch=False).branches == 0
+    slopes = g_slope_bounds_by_outflow(a, b, ctx)
+    assert slopes.branches == 2
+    p_split = slopes.p_split
+    dg_lo, dg_hi = slopes.lower
+    dg_lo_up, dg_hi_up = slopes.upper
     g = {p: _eval_ctx_residual(p, ctx)[0] + p for p in (a, a + 0.5, b - 0.5, b)}
     # The outflow level is the cold upper block below the jump and the warm lower block above.
     assert _eval_ctx_residual(a + 0.5, ctx)[1].p_outflow < p_split
@@ -705,47 +710,48 @@ def test_slope_bound_certifies_the_single_outflow_switch_at_the_sawtooth_jump():
     assert dg_lo <= (g[b] - g[b - 0.5]) / 0.5 <= dg_hi
     assert dg_lo_up > 1.0 > 0.0 > dg_hi
     # Away from the jump the cell has one block and the ordinary bound.
-    n_above, _, lo_above, hi_above, _, _ = g_slope_bounds_by_outflow(93_200.0, 93_300.0, ctx)
-    assert n_above == 1
-    assert (lo_above, hi_above, True) == g_slope_bounds(93_200.0, 93_300.0, ctx)
+    above = g_slope_bounds_by_outflow(93_200.0, 93_300.0, ctx)
+    assert above.branches == 1
+    assert (*above.lower, True) == g_slope_bounds(93_200.0, 93_300.0, ctx)
 
 
 @pytest.mark.parametrize("ck_cd", _NARROW_WEDGE_CK_CD)
 def test_lowest_equilibrium_finds_a_wedge_narrower_than_a_sweep_cell(ck_cd):
     """The upward sweep, started below the jump where ``F < 0``, finds the same wedge."""
-    ctx, _, _, cand = _candidate(_sawtooth_sounding(), ck_cd=ck_cd)
+    ctx = _column_context(_sawtooth_sounding(), ck_cd=ck_cd)
     f_below, s_below = _eval_ctx_residual(93_126.0, ctx)
     f_above, s_above = _eval_ctx_residual(93_128.0, ctx)
     assert s_below.ok and s_above.ok and f_below < -2000.0 and -2.0 < f_above < 0.0
-    found, root, _, tier = lowest_equilibrium(93_126.0, 93_128.0, cand, False, ctx)
-    assert tier == SolverTier.EXCEPTIONAL
-    assert found and root.err == 0 and not root.is_jump
+    search = lowest_equilibrium(93_126.0, 93_128.0, _exhausted(0, SolverTier.ORDINARY), ctx)
+    assert search.tier == SolverTier.EXCEPTIONAL
+    assert search.outcome == SearchOutcome.FOUND
+    root = search.root
+    assert not root.is_jump
     assert 93_126.97 < root.p_rmw < 93_127.0
     assert abs(root.f_rmw) <= 1e-8
 
 
 def test_switch_bisection_stops_once_the_sign_of_f_is_settled_on_both_sides():
     """Beside a switch that is no equilibrium, ``F`` keeps the sign of the bracket end."""
-    ctx, _, _, cand = _candidate(_sawtooth_sounding(), ck_cd=10.335)
+    ctx = _column_context(_sawtooth_sounding(), ck_cd=10.335)
     a, b = 93_126.5, 93_127.5
-    n, p_split, dg_lo, dg_hi, dg_lo_up, dg_hi_up = g_slope_bounds_by_outflow(a, b, ctx)
-    assert n == 2
-    fa, sa = _eval_ctx_residual(a, ctx)
-    fb, sb = _eval_ctx_residual(b, ctx)
-    lo, f_lo, s_lo, hi, f_hi, s_hi, ok, evals = _outflow_switch_sides(
-        a, fa, sa, b, fb, sb, p_split, (dg_lo, dg_hi), (dg_lo_up, dg_hi_up), ctx
-    )
-    assert ok and f_lo < 0.0 < f_hi
-    assert hi - lo > 1e-3 and evals <= 10  # 27 evaluations down to the root tolerance
-    assert (s_lo.p_outflow > p_split) != (s_hi.p_outflow > p_split)
-    for p in np.linspace(lo, hi, 41):
+    slopes = g_slope_bounds_by_outflow(a, b, ctx)
+    assert slopes.branches == 2
+    switch = _outflow_switch_sides(evaluate_point(a, ctx), evaluate_point(b, ctx), slopes, ctx)
+    lo, hi = switch.below, switch.above
+    assert switch.failure_status == Status.OK and lo.f < 0.0 < hi.f
+    assert hi.p - lo.p > 1e-3 and switch.evaluations <= 10
+    low_branch = lo.state.p_outflow > slopes.p_split
+    assert low_branch != (hi.state.p_outflow > slopes.p_split)
+    for p in np.linspace(lo.p, hi.p, 41):
         f, state = _eval_ctx_residual(p, ctx)
-        same_side_as_lo = (state.p_outflow > p_split) == (s_lo.p_outflow > p_split)
+        same_side_as_lo = (state.p_outflow > slopes.p_split) == low_branch
         assert (f < 0.0) == same_side_as_lo
-    # The sweep that meets this switch finds the root above it without closing onto the switch.
-    found, root, sweep_evals, _ = lowest_equilibrium(93_126.0, 93_140.0, cand, False, ctx)
-    assert found and root.p_rmw == pytest.approx(93_131.8748, abs=1e-3)
-    assert sweep_evals <= 12
+    # The sweep finds the root above the switch without closing onto the switch.
+    search = lowest_equilibrium(93_126.0, 93_140.0, _exhausted(0, SolverTier.ORDINARY), ctx)
+    assert search.outcome == SearchOutcome.FOUND
+    assert search.root.p_rmw == pytest.approx(93_131.8748, abs=1e-3)
+    assert search.evaluations <= 12
 
 
 @pytest.mark.parametrize(
@@ -1111,6 +1117,18 @@ def test_search_tier_is_per_column_and_independent_of_root_choice(parallel):
         np.testing.assert_array_equal(diag.adversarial, [True, False])
 
 
+def test_predictor_miss_leaves_the_full_search_open():
+    fx = corpus_sounding("era5_bimodal_capped_plume_2013")
+    _, _, candidate = _candidate(fx, ck_cd=1.5)
+    assert candidate.outcome == SearchOutcome.EXHAUSTED
+    result = _solve(fx, ck_cd=1.5)
+    expected = oracle_potential_intensity(fx, ck_cd=1.5, bracket=(97_650.0, 97_660.0))
+    assert result.status == Status.OK
+    assert result.diagnostics.solver_tier == SolverTier.GLOBAL
+    assert result.vmax == pytest.approx(expected[0], rel=1e-10)
+    assert result.diagnostics.p_rmw == pytest.approx(expected[4], rel=1e-10)
+
+
 def test_era5_deeper_candidate_does_not_hide_the_upper_equilibrium():
     """Off Japan the predictor finds 28.68 m/s first. The default root gives 25.64 m/s."""
     fx = corpus_sounding("era5_multiroot_japan_oct_2013")
@@ -1121,42 +1139,37 @@ def test_era5_deeper_candidate_does_not_hide_the_upper_equilibrium():
 def test_uniqueness_proof_and_sweeps_on_single_root_and_era5_multi_root_profiles():
     """An ordinary profile is proved single-root; a bimodal one is left to the sweeps."""
     # Ordinary deep-tropical profile: F > 0 is shown up to a point below the root, G' < 1 beyond.
-    ctx, f_msl, state_msl, cand = _candidate(EXAMPLE)
-    proved, p_clear, p_neg, tier = is_only_equilibrium(cand.p_rmw, f_msl, ctx)
+    ctx, surface, cand = _candidate(EXAMPLE)
+    proved, p_clear, p_neg, tier = is_only_equilibrium(cand.root.p_rmw, surface.f, ctx)
     assert tier == SolverTier.ORDINARY
     assert proved
-    assert ctx.p_floor < p_clear < cand.p_rmw
+    assert ctx.p_floor < p_clear < cand.root.p_rmw
     # The sweeps agree: the highest equilibrium is the candidate and there is none below it.
-    upper, _, _ = highest_equilibrium(f_msl, state_msl, ctx.p_msl, cand, True, ctx)
-    assert upper.err == 0 and upper.p_rmw == cand.p_rmw
-    found, _, _, _ = lowest_equilibrium(
-        ctx.p_floor, cand.p_rmw - _DISTINCT_ROOT_SEP_PA, cand, True, ctx
-    )
-    assert found is False
+    upper = highest_equilibrium(surface, ctx.p_msl, cand, ctx)
+    assert upper.outcome == SearchOutcome.FOUND and upper.root.p_rmw == cand.root.p_rmw
+    lower = lowest_equilibrium(ctx.p_floor, cand.root.p_rmw - _DISTINCT_ROOT_SEP_PA, cand, ctx)
+    assert lower.outcome == SearchOutcome.EXHAUSTED
 
     # A strong storm sits far below the surface: G' < 1 does not hold all the way up, so the
     # proof also has to show F < 0 from the top down to a point above the root.
-    ctx, f_msl, _, cand = _candidate(EXAMPLE, ck_cd=1.5)
-    proved, p_clear, p_neg, tier = is_only_equilibrium(cand.p_rmw, f_msl, ctx)
+    ctx, surface, cand = _candidate(EXAMPLE, ck_cd=1.5)
+    proved, p_clear, p_neg, tier = is_only_equilibrium(cand.root.p_rmw, surface.f, ctx)
     assert tier == SolverTier.REFINED
     assert proved
-    assert p_clear < cand.p_rmw < p_neg < launch_pressure_cap(ctx.env, ctx.opts)
+    assert p_clear < cand.root.p_rmw < p_neg < launch_pressure_cap(ctx.env, ctx.opts)
 
     # Bimodal ERA5 multi-root profile: the proof is undecided and the sweeps isolate both roots.
     mozambique = corpus_sounding("era5_multiroot_mozambique_channel_aug_2020")
-    ctx, f_msl, state_msl, cand = _candidate(mozambique)
-    proved, p_clear, p_neg, _ = is_only_equilibrium(cand.p_rmw, f_msl, ctx)
+    ctx, surface, cand = _candidate(mozambique)
+    proved, p_clear, p_neg, _ = is_only_equilibrium(cand.root.p_rmw, surface.f, ctx)
     assert not proved
-    upper, evals_upper, _ = highest_equilibrium(f_msl, state_msl, p_neg, cand, True, ctx)
-    assert upper.err == 0
-    found, lower, evals_lower, _ = lowest_equilibrium(
-        p_clear, upper.p_rmw - _DISTINCT_ROOT_SEP_PA, cand, True, ctx
-    )
-    assert found is True
-    assert lower.err == 0
-    assert p_clear < lower.p_rmw < upper.p_rmw - _DISTINCT_ROOT_SEP_PA
-    assert abs(lower.f_rmw) < 1e-6 and abs(upper.f_rmw) < 1e-6
-    assert evals_upper + evals_lower <= 20
+    upper = highest_equilibrium(surface, p_neg, cand, ctx)
+    assert upper.outcome == SearchOutcome.FOUND
+    lower = lowest_equilibrium(p_clear, upper.root.p_rmw - _DISTINCT_ROOT_SEP_PA, cand, ctx)
+    assert lower.outcome == SearchOutcome.FOUND
+    assert p_clear < lower.root.p_rmw < upper.root.p_rmw - _DISTINCT_ROOT_SEP_PA
+    assert abs(lower.root.f_rmw) < 1e-6 and abs(upper.root.f_rmw) < 1e-6
+    assert upper.evaluations + lower.evaluations <= 20
 
 
 @pytest.mark.parametrize(
@@ -1572,7 +1585,7 @@ def test_cape_bounds_hold_at_the_ends_of_a_launch_interval():
 
 
 def test_lowest_equilibrium_fails_loudly_below_surface_air_vapor_pole():
-    """A sweep from p < e_s(T_0) with T_0 > SST ends in UNPHYSICAL_INPUT, not err == 0."""
+    """A sweep from p < e_s(T_0) with T_0 > SST reports UNPHYSICAL_INPUT."""
     # SST 294 K < T_0 = 299.65 K, so e_s(T_0) > e_s(SST).
     standard = _column_context(DEEP._replace(sst=294.0), ck_cd=2.5, p_top=50.0)
     es_t0 = saturation_vapor_pressure(float(standard.env.T[0]), EMANUEL_THERMO)
@@ -1581,13 +1594,10 @@ def test_lowest_equilibrium_fails_loudly_below_surface_air_vapor_pole():
     p_bad = 0.95 * es_t0
     ctx = standard._replace(p_floor=p_bad)  # deliberately unphysical floor, kept hand-built
 
-    f_msl, s_msl = _eval_ctx_residual(101_000.0, ctx)
-    assert s_msl.ok
-    hint, _ = predict_root(f_msl, s_msl, ctx)
-    found, root, _, tier = lowest_equilibrium(p_bad, 100_000.0, hint, False, ctx)
-    assert tier == SolverTier.GLOBAL
-    assert not found
-    assert root.err == int(Status.UNPHYSICAL_INPUT)
+    search = lowest_equilibrium(p_bad, 100_000.0, _exhausted(0, SolverTier.ORDINARY), ctx)
+    assert search.tier == SolverTier.GLOBAL
+    assert search.outcome == SearchOutcome.FAILED
+    assert search.failure_status == Status.UNPHYSICAL_INPUT
 
 
 def _regrid_log_pressure(fx, p_new):

@@ -18,9 +18,10 @@ from ._column import (
     _DISTINCT_ROOT_SEP_PA,
     ColumnSolution,
     KernelOptions,
-    _eval_ctx_residual,
+    SearchOutcome,
     _failed_column,
     _finalize_equilibrium,
+    evaluate_point,
     make_column_context,
     predict_root,
 )
@@ -33,6 +34,7 @@ from .status import (
     STATUS_HYPERCANE_NO_EQUILIBRIUM,
     STATUS_MISSING_PRESSURE,
     STATUS_MISSING_SST,
+    STATUS_OK,
     STATUS_UNPHYSICAL_INPUT,
     TIER_NOT_RUN,
     TIER_ORDINARY,
@@ -107,53 +109,55 @@ def solve_pi_column(
         shared_log_p,
         use_shared_p,
     )
-    if prep_code != 0:
+    if prep_code != STATUS_OK:
         return _failed_column(prep_code, 0, TIER_NOT_RUN)
     if not math.isfinite(sst) or sst <= _MIN_VALID_SST_K or sst >= _MAX_VALID_SST_K:
         return _failed_column(STATUS_UNPHYSICAL_INPUT, 0, TIER_NOT_RUN)
     if not math.isfinite(p_msl) or p_msl <= 0.0:
         return _failed_column(STATUS_UNPHYSICAL_INPUT, 0, TIER_NOT_RUN)
     ctx, ctx_status = make_column_context(sst, p_msl, env, opts, thermo)
-    if ctx_status != 0:
+    if ctx_status != STATUS_OK:
         return _failed_column(ctx_status, 0, TIER_NOT_RUN)
 
-    evals = 1
-    f_msl, state_msl = _eval_ctx_residual(p_msl, ctx)
-    if not state_msl.ok:
-        return _failed_column(state_msl.failure_status, evals, TIER_ORDINARY)
+    surface = evaluate_point(p_msl, ctx)
+    if not surface.state.ok:
+        return _failed_column(surface.state.failure_status, 1, TIER_ORDINARY)
 
-    # Common case: one candidate equilibrium and a proof that it is the only one.
-    cand, ev_cand = predict_root(f_msl, state_msl, ctx)
-    evals += ev_cand
-    has_cand = cand.err == 0
-    if not has_cand and cand.err != STATUS_HYPERCANE_NO_EQUILIBRIUM:
-        return _failed_column(cand.err, evals, TIER_ORDINARY)
+    # Common case. Predict an equilibrium and prove it is the only one.
+    candidate = predict_root(surface, ctx)
+    evals = 1 + candidate.evaluations
+    if candidate.outcome == SearchOutcome.FAILED:
+        return _failed_column(candidate.failure_status, evals, candidate.tier)
+
     p_pos, p_neg = ctx.p_floor, ctx.p_msl  # F > 0 below p_pos, F < 0 above p_neg
-    if has_cand and not cand.is_jump:
-        proved, p_pos, p_neg, tier = is_only_equilibrium(cand.p_rmw, f_msl, ctx)
+    if candidate.outcome == SearchOutcome.FOUND and not candidate.root.is_jump:
+        proved, p_pos, p_neg, tier = is_only_equilibrium(candidate.root.p_rmw, surface.f, ctx)
         if proved:
-            return _finalize_equilibrium(cand, ctx, evals, False, tier)
+            return _finalize_equilibrium(candidate.root, ctx, evals, False, tier)
 
-    # Rare case: sweep for the highest and the lowest equilibrium.
-    root_upper, ev_upper, tier = highest_equilibrium(f_msl, state_msl, p_neg, cand, has_cand, ctx)
-    evals += ev_upper
-    if root_upper.err != 0:
-        return _failed_column(root_upper.err, evals, tier)
-    multiple_equilibria = False
-    root_selected = root_upper
-    limit = min(root_upper.p_rmw - _DISTINCT_ROOT_SEP_PA, launch_pressure_cap(env, opts))
+    # Only the exhaustive upper search can rule out all equilibria.
+    upper = highest_equilibrium(surface, p_neg, candidate, ctx)
+    evals += upper.evaluations
+    tier = upper.tier
+    if upper.outcome == SearchOutcome.FAILED:
+        return _failed_column(upper.failure_status, evals, tier)
+    if upper.outcome == SearchOutcome.EXHAUSTED:
+        return _failed_column(STATUS_HYPERCANE_NO_EQUILIBRIUM, evals, tier)
+
+    selected = upper.root
+    multiple = False
+    limit = min(selected.p_rmw - _DISTINCT_ROOT_SEP_PA, launch_pressure_cap(env, opts))
     if limit > p_pos:
-        has_deep, r_deep, ev_deep, deep_tier = lowest_equilibrium(p_pos, limit, cand, has_cand, ctx)
-        tier = max(tier, deep_tier)
-        evals += ev_deep
-        if r_deep.err != 0:
-            return _failed_column(r_deep.err, evals, tier)
-        if has_deep:
-            multiple_equilibria = True
-            if opts.prefer_lower_equilibrium:
-                root_selected = r_deep
+        lower = lowest_equilibrium(p_pos, limit, candidate, ctx)
+        tier = max(tier, lower.tier)
+        evals += lower.evaluations
+        if lower.outcome == SearchOutcome.FAILED:
+            return _failed_column(lower.failure_status, evals, tier)
+        multiple = lower.outcome == SearchOutcome.FOUND
+        if multiple and opts.prefer_lower_equilibrium:
+            selected = lower.root
 
-    return _finalize_equilibrium(root_selected, ctx, evals, multiple_equilibria, tier)
+    return _finalize_equilibrium(selected, ctx, evals, multiple, tier)
 
 
 @njit
