@@ -7,6 +7,7 @@ Only discovery uses the format-specific names at the end of this module.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from typing import Any, NamedTuple
 
 from ._inputs import HumidityKind, PIInputs, humidity_input
@@ -92,18 +93,12 @@ def _temperature(ds: Any, spec: Any, surface: set[Any]) -> tuple[Any, SoundingGr
         t = _explicit(ds, "t", spec)
         return t, sounding_grid(t, surface, features)
 
-    # Auto-detection needs evidence of a profile. Explicit temperature can also
-    # describe a one-level slice, which the solver reports per column.
     grids = {}
     for name, var in ds.data_vars.items():
         if not _matches("t", str(name), var) or _is_perturbation_var(var.attrs):
             continue
         grid = sounding_grid(var, surface, features)
-        if any(
-            var.sizes[d] >= 2
-            and (d in grid.declared or d not in var.coords or var.coords[d].dtype.kind in "iuf")
-            for d in grid.candidates
-        ):
+        if grid.has_profile(var):
             grids[str(name)] = grid
     hint = "Pass t='<var>' explicitly."
     if features:
@@ -191,32 +186,23 @@ def _pressure_candidates(ds: Any, grid: SoundingGrid, assume_si_units: bool) -> 
 
     Without a unique vertical dimension, keep all plausible fields for disambiguation.
     """
-    vertical = grid.candidates
-    if not vertical:
+    if not grid.candidates:
         return []
-    axis = vertical[0] if len(vertical) == 1 else None
-    bounds = _bounds_variable_names(ds)
+    axis = grid.unique_axis
     fields: list[str] = []
-    aliases: list[str] = []
     index: list[str] = []
-    for key, var in ds.variables.items():
-        name = str(key)
-        std = (standard_name(var.attrs) or "").lower()
-        alias = name.lower() in _PRESSURE_COORD_NAMES
-        if key != axis and not alias and std != "air_pressure":
-            continue
-        if key in bounds or not _is_level_pressure(ds[key], grid, std):
+    aliases: list[str] = []
+    for da, std in _level_pressures(ds, grid):
+        name = str(da.name)
+        if std == "air_pressure" and (da.ndim == 1 or set(grid.candidates).issubset(da.dims)):
+            if da.name == axis:
+                return [name]
+            fields.append(name)
             continue
 
-        # A CF declaration identifies the field independently of unit conversion.
-        if std == "air_pressure":
-            if key == axis:
-                return [name]
-            if var.ndim == 1 or set(vertical).issubset(var.dims):
-                fields.append(name)
-                continue
-        if _pressure_units_match(ds[key], alias, assume_si_units):
-            if key == axis:
+        alias = name.lower() in _PRESSURE_COORD_NAMES
+        if _pressure_units_match(da, alias, assume_si_units):
+            if da.name == axis:
                 index.append(name)
             elif alias:
                 aliases.append(name)
@@ -226,15 +212,25 @@ def _pressure_candidates(ds: Any, grid: SoundingGrid, assume_si_units: bool) -> 
     return fields or index or _preferred_aliases(aliases)
 
 
-def _is_level_pressure(da: Any, grid: SoundingGrid, std: str) -> bool:
-    return (
-        std in ("", "air_pressure")
-        and grid.accepts(da)
-        and not describes_surface(da.attrs)
-        and not _is_perturbation_var(da.attrs)
-        and not holds_nominal_levels(da)
-        and (da.ndim != 1 or grid.conflict(da.dims[0]) is None)
-    )
+def _level_pressures(ds: Any, grid: SoundingGrid) -> Iterator[tuple[Any, str]]:
+    """Exclude unrelated fields and nominal labels before ranking physical pressures."""
+    bounds = _bounds_variable_names(ds)
+    axis = grid.unique_axis
+    for name, var in ds.variables.items():
+        std = (standard_name(var.attrs) or "").lower()
+        if std and std != "air_pressure":
+            continue
+        if not std and name != axis and str(name).lower() not in _PRESSURE_COORD_NAMES:
+            continue
+        if name in bounds or not grid.accepts(var):
+            continue
+        if var.ndim == 1 and grid.conflict(var.dims[0]) is not None:
+            continue
+        if describes_surface(var.attrs) or _is_perturbation_var(var.attrs):
+            continue
+        da = ds[name]
+        if not holds_nominal_levels(da):
+            yield da, std
 
 
 def _pressure_units_match(da: Any, alias: bool, assume_si_units: bool) -> bool:

@@ -105,21 +105,40 @@ def test_xarray_isobaric_axis_long_names_are_read_as_pressure(long_name):
     assert xr_pi.identify_dataset_variables(ds, **HYBRID_NAMES)["p"].name == "lev"
 
 
-def test_xarray_pressure_field_is_preferred_to_an_unmarked_axis():
-    """An axis in pressure units yields to an air-pressure field on the dimensions of t."""
+@pytest.mark.parametrize(
+    ("level_attrs", "field_attrs", "expected"),
+    [
+        pytest.param({"units": "hPa", "standard_name": "air_pressure"}, None, "lev", id="cf-index"),
+        pytest.param({"units": "hPa"}, None, "PMID", id="cf-field"),
+        pytest.param({"units": "hPa"}, {"units": "Pa"}, "lev", id="pressure-index"),
+        pytest.param(None, {"units": "Pa"}, "PMID", id="alias-on-hybrid-levels"),
+    ],
+)
+def test_discovery_matches_explicit_pressure_and_humidity(level_attrs, field_attrs, expected):
+    """The two sites have different air pressures. Only one matches the level labels."""
+    ds = hybrid_grid(xr, lev_attrs=level_attrs, p_attrs=field_attrs).rename(q="hus")
+    # The declared mixing ratio takes precedence over the specific-humidity alias.
+    ds.hus.attrs["standard_name"] = "humidity_mixing_ratio"
+    explicit = xr_pi.potential_intensity(
+        ds, sst="sst", msl="msl", t="t", p=expected, mixing_ratio="hus"
+    )
+    for data in (ds, ds[list(ds.data_vars)[::-1]]):
+        found = xr_pi.identify_dataset_variables(data)
+        assert found["p"].name == expected
+        assert found["humidity_kind"] == "mixing_ratio"
+        xr.testing.assert_identical(xr_pi.potential_intensity(data), explicit)
+
+
+def test_xarray_layer_interface_pressure_is_excluded():
     ds = hybrid_grid(xr, p_name="pmid_field", lev_attrs={"units": "hPa"})
     field = ds["pmid_field"].values
     air_pressure = ds["pmid_field"].attrs
     assert xr_pi.identify_dataset_variables(ds, **HYBRID_NAMES)["p"].name == "pmid_field"
-    # Without the field, and when the axis itself is the air pressure, the axis is used.
     assert (
         xr_pi.identify_dataset_variables(ds.drop_vars("pmid_field"), **HYBRID_NAMES)["p"].name
         == "lev"
     )
-    ds["lev"].attrs["standard_name"] = "air_pressure"
-    assert xr_pi.identify_dataset_variables(ds, **HYBRID_NAMES)["p"].name == "lev"
 
-    # A pressure on the layer interfaces is not the pressure of t.
     edges = np.concatenate([field, field[:, -1:] * 0.5], axis=1)
     staggered = ds.drop_vars("pmid_field").assign(pressure=(("site", "ilev"), edges, air_pressure))
     assert xr_pi.identify_dataset_variables(staggered, **HYBRID_NAMES)["p"].name == "lev"

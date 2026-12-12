@@ -29,6 +29,20 @@ class SoundingGrid(NamedTuple):
     def candidates(self) -> list[Any]:
         return self.declared or self.possible
 
+    @property
+    def unique_axis(self) -> Any | None:
+        """The vertical axis, if the temperature grid already determines one."""
+        axes = self.candidates
+        return axes[0] if len(axes) == 1 else None
+
+    def has_profile(self, t: Any) -> bool:
+        """Auto-detection needs at least two levels. Named inputs may be slices."""
+        return any(
+            t.sizes[d] >= 2
+            and (d in self.declared or d not in t.coords or t.coords[d].dtype.kind in "iuf")
+            for d in self.candidates
+        )
+
     def accepts(self, var: Any) -> bool:
         """A profile must share a vertical axis and introduce no extra columns."""
         dims = set(var.dims)

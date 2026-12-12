@@ -119,13 +119,14 @@ def identify_dataset_variables(
     specific_humidity: str | Any | None = None,
     assume_si_units: bool = False,
 ) -> dict[str, Any]:
-    """Resolve atmospheric/ocean variables from an ``xarray.Dataset`` strictly and resiliently.
+    """Return the five input arrays and ``humidity_kind`` before unit conversion.
 
-    Recognizes ERA5 (legacy CDS, 2024+ CDS-Beta, ARCO-ERA5/WeatherBench2 Zarr, ``cfgrib``),
-    MERRA-2, CMIP6, GFS/NCEP/CFSR, JRA-55/JRA-3Q, post-processed WRF (``QVAPOR`` as
-    ``mixing_ratio``, ``tk``, ``slp``, ``pressure``), and RCEMIP conventions while never
-    confusing surface pressure (``sp`` / ``ps``) with mean sea-level pressure, WRF
-    perturbation fields with full state variables, or relative humidity with mass ratios.
+    Explicit arguments win. Discovery uses the surface fields to identify
+    columns, then looks for pressure and humidity on the temperature grid.
+    With a single vertical axis, a CF air-pressure index takes precedence over
+    an air-pressure field, then a pressure-valued index, then name aliases.
+    A hybrid level label can identify the axis without supplying its pressure.
+    ``potential_intensity`` checks the shared axis and alignment before solving.
     """
 
     fields, _ = resolve_dataset(

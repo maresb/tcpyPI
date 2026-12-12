@@ -92,6 +92,20 @@ sample_pi = xr_pi.potential_intensity(
 )
 ```
 
+Use `xr_pi.identify_dataset_variables(ds)` to inspect the five selected arrays and
+`humidity_kind` before unit conversion. Explicit arguments select the fields directly.
+The solver still checks alignment and requires one shared vertical dimension.
+
+| What the adapter needs | How discovery decides |
+| --- | --- |
+| Temperature profiles | Surface dimensions and CF feature identifiers mark columns. Declared levels take priority among the remaining axes. Auto-detection needs at least two levels. |
+| Pressure | On a known vertical axis, prefer a CF `air_pressure` index, then a CF `air_pressure` field, then an index in pressure units, then recognized names. Hybrid and reference labels can identify levels without supplying their physical pressures. |
+| Humidity | On the temperature grid, interpret each field by `standard_name`, then `GRIB_cfName`, then its name. A GRIB short name alone needs explicit kg/kg units. |
+
+If several fields tie, specify the intended one. For example, use `p="PMID"`
+to select the pressure of each column on a hybrid grid. When the vertical axis
+is ambiguous, set `ds.lev.attrs["axis"] = "Z"` on the actual level coordinate.
+
 When using Dask with `pint-xarray`, chunk the input before quantifying it, or use
 `ds.pint.chunk(...)` on a quantified dataset. The result combines Pint quantities
 with plain arrays such as `status`. For this combination, xarray's `Dataset.compute()`
