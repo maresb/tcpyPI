@@ -14,7 +14,7 @@ import pytest
 
 from fixtures import solve_all_fixtures
 from tcpyPI import PotentialIntensityStatus as Status
-from tcpyPI._numba import NUMBA_DISABLED
+from tcpyPI._numba import NUMBA_DISABLED, _kernel_source_digest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -70,11 +70,17 @@ def _set_tree_mode(root_dir: Path, dir_mode: int, file_mode: int) -> None:
         path.chmod(dir_mode if path.is_dir() else file_mode)
 
 
-CACHE_PROBE = (
-    "from fixtures import SOUNDING_FIXTURES; import tcpyPI; fx = SOUNDING_FIXTURES['example']; "
-    "r = tcpyPI.potential_intensity(sst=fx.sst, msl=fx.msl, p=fx.p, t=fx.t, mixing_ratio=fx.r); "
-    "print(int(r.status))"
-)
+CACHE_PROBE = """
+import sys
+import tcpyPI
+from fixtures import SOUNDING_FIXTURES
+from tcpyPI._numba import _ADAPTER_SOURCES
+fx = SOUNDING_FIXTURES["example"]
+r = tcpyPI.potential_intensity(sst=fx.sst, msl=fx.msl, p=fx.p, t=fx.t, mixing_ratio=fx.r)
+for source in _ADAPTER_SOURCES:
+    assert "tcpyPI." + source.removesuffix(".py") not in sys.modules
+print(int(r.status))
+"""
 IMPORT_RACE = """\
 import importlib, threading, numba
 before = numba.config.CACHE_DIR
@@ -97,6 +103,23 @@ assert not errs, errs
 assert numba.config.CACHE_DIR == before
 print('OK')
 """
+
+
+def test_cache_key_tracks_kernel_dependencies_and_ignores_adapter_edits(tmp_path):
+    """Changing plot colors or CF names should leave compiled pressure kernels usable."""
+    for name in ("_batch.py", "parcel.py", "status.py", "plotting.py", "_xarray_fields.py"):
+        (tmp_path / name).write_text("original")
+    baseline = _kernel_source_digest(tmp_path)
+    for name in ("plotting.py", "_xarray_fields.py"):
+        (tmp_path / name).write_text("updated")
+    assert _kernel_source_digest(tmp_path) == baseline
+
+    # _batch calls through parcel into helpers. Additions default to being dependencies.
+    for name in ("parcel.py", "status.py", "new_helper.py"):
+        (tmp_path / name).write_text("updated")
+        changed = _kernel_source_digest(tmp_path)
+        assert changed != baseline
+        baseline = changed
 
 
 def test_numba_cross_module_source_edit_invalidates_cache(tmp_path):

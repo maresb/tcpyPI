@@ -51,12 +51,27 @@ def noop_njit(*args: Any, **kwargs: Any) -> Any:
     return decorator
 
 
-def _compute_package_source_digest() -> str:
-    """Hash ``tcpyPI`` Python sources so cross-module edits invalidate cached kernels."""
-    pkg_dir = Path(__file__).resolve().parent
+# These front ends call the kernels. The kernels never import them.
+# Include new modules by default so a new transitive dependency is safe.
+_ADAPTER_SOURCES = frozenset(
+    {
+        "plotting.py",
+        "_plot_data.py",
+        "xarray.py",
+        "_xarray_fields.py",
+        "_xarray_grid.py",
+        "_xarray_units.py",
+    }
+)
+
+
+def _kernel_source_digest(pkg_dir: Path) -> str:
+    """Invalidate cached callers when a kernel or any of its dependencies changes."""
     hasher = hashlib.blake2b(digest_size=8)
     for py_file in sorted(pkg_dir.rglob("*.py")):
         rel = py_file.relative_to(pkg_dir).as_posix()
+        if rel in _ADAPTER_SOURCES:
+            continue
         hasher.update(rel.encode("utf-8"))
         hasher.update(b"\0")
         hasher.update(py_file.read_bytes())
@@ -95,17 +110,17 @@ else:
     from numba.core.caching import FunctionCache as _FunctionCache
 
     _prune_legacy_intree_nbcache_dirs()
-    _PACKAGE_SOURCE_DIGEST: str = _compute_package_source_digest()
+    _KERNEL_SOURCE_DIGEST: str = _kernel_source_digest(Path(__file__).resolve().parent)
 
     def _attach_package_stamped_cache(disp: Any) -> Any:
-        """Attach a ``FunctionCache`` stamped with ``_PACKAGE_SOURCE_DIGEST`` to ``disp``.
+        """Attach a ``FunctionCache`` stamped with ``_KERNEL_SOURCE_DIGEST`` to ``disp``.
 
         Constructing ``disp`` with ``cache=False`` and attaching a per-dispatcher
         ``FunctionCache`` avoids mutating process-wide ``numba.config.CACHE_DIR``
         (staying thread-safe across concurrent imports and leaving external Numba
         callers untouched). Numba's locator chain handles ``NUMBA_CACHE_DIR``,
         writable in-tree ``__pycache__``, and read-only installations falling back
-        to the user-wide cache, while embedding ``_PACKAGE_SOURCE_DIGEST`` into
+        to the user-wide cache, while embedding ``_KERNEL_SOURCE_DIGEST`` into
         ``_source_stamp`` guarantees cross-module edits invalidate cached overloads
         in every location. If no writable cache location exists, ``disp._cache``
         remains ``NullCache()`` rather than serving un-stamped cached code.
@@ -114,7 +129,7 @@ else:
             cache: Any = _FunctionCache(disp.py_func)
             cache._cache_file._source_stamp = (
                 cache._cache_file._source_stamp,
-                _PACKAGE_SOURCE_DIGEST,
+                _KERNEL_SOURCE_DIGEST,
             )
             disp._cache = cache
         except (RuntimeError, OSError):
