@@ -31,6 +31,7 @@ from .status import (
     STATUS_MISSING_SURFACE_HUMIDITY,
     STATUS_MISSING_TEMPERATURE,
     STATUS_UNPHYSICAL_INPUT,
+    VALID_STATUS_MAX,
     ParcelStatus,
 )
 from .thermodynamics import (
@@ -90,7 +91,7 @@ class ParcelResult:
     @property
     def ok(self) -> bool:
         """Return ``True`` when the parcel ascent succeeded (including zero buoyancy)."""
-        return int(self.status) < 10
+        return self.status <= VALID_STATUS_MAX
 
 
 def lift_parcel(

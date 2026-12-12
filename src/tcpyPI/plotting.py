@@ -34,7 +34,7 @@ from .parcel import (
     prepare_sounding,
     step_parcel_level,
 )
-from .status import PARCEL_OK, PARCEL_TOP_TRUNCATED, PotentialIntensityStatus
+from .status import PARCEL_FAILURE_MIN, PARCEL_OK, PARCEL_TOP_TRUNCATED, PotentialIntensityStatus
 from .thermodynamics import (
     density_temperature,
     latent_heat,
@@ -61,8 +61,17 @@ _SKEW_GAMMA_K = 30.0  # Skew-T horizontal shear: T_C + 30 * ln(1000 hPa / p_hPa)
 _PRESSURE_TICKS_HPA = (1000, 850, 700, 500, 300, 200, 150, 100, 50, 20, 10, 5, 2, 1, 0.5, 0.2, 0.1)
 _TITLE_STYLE = {"loc": "left", "fontsize": 9.8, "fontweight": "bold"}
 _LEGEND_STYLE = {"fontsize": 7.2, "frameon": True, "facecolor": _WHITE, "edgecolor": FIG_GRID}
-# Status badge colour by family (OK, zero PI, qualified OK, masked SST); failures are red.
-_BADGE_COLORS = {(0,): FIG_POS_INK, (1, 2): FIG_TEAL, (3, 4, 5): FIG_BLUE, (10, 11): FIG_GRAY}
+# All failures use the default red badge.
+_BADGE_COLORS = {
+    PotentialIntensityStatus.OK: FIG_POS_INK,
+    PotentialIntensityStatus.ZERO_NO_BUOYANCY: FIG_TEAL,
+    PotentialIntensityStatus.ZERO_SUBCRITICAL: FIG_TEAL,
+    PotentialIntensityStatus.OK_TOP_TRUNCATED: FIG_BLUE,
+    PotentialIntensityStatus.OK_OUTFLOW_AMBIGUOUS: FIG_BLUE,
+    PotentialIntensityStatus.OK_MULTIPLE_EQUILIBRIA: FIG_BLUE,
+    PotentialIntensityStatus.MISSING_SST: FIG_GRAY,
+    PotentialIntensityStatus.COLD_SST: FIG_GRAY,
+}
 # Candidate-branch (colour, alpha where unselected) by role; "shallow" / "single" use the default.
 _BRANCH_STYLES = {"deep": (FIG_ORANGE, 0.45), "mid": (FIG_GRAY, 0.45)}
 _BRANCH_STYLE_DEFAULT = (FIG_BLUE, 0.42)
@@ -444,7 +453,7 @@ def trace_parcel_profile(
     ascent = lift_parcel_prepared(
         t_parcel, r_parcel, p_parcel, env, pseudo_adiabatic=pseudo_adiabatic, thermo=thermo
     )
-    if ascent.status >= 20 or len(env.p) < 2 or p_parcel <= env.p[-1]:
+    if ascent.status >= PARCEL_FAILURE_MIN or len(env.p) < 2 or p_parcel <= env.p[-1]:
         return None
     launch = (t_parcel, r_parcel, p_parcel, pseudo_adiabatic, thermo)
     levels = _lift_through_levels(_Parcel(*launch), env)
@@ -659,7 +668,7 @@ def _auto_scan_floor_pa(ctx: ColumnContext, options: PotentialIntensityOptions) 
     )
     res_u = solve(options=replace(options, equilibrium="upper"))
     res_l = solve(options=replace(options, equilibrium="lower"))
-    if int(res_u.status) == int(PotentialIntensityStatus.HYPERCANE_NO_EQUILIBRIUM):
+    if res_u.status == PotentialIntensityStatus.HYPERCANE_NO_EQUILIBRIUM:
         return max(ctx.p_floor, 0.45 * msl)
     if res_l.ok and res_l.diagnostics is not None:
         drop = max(msl - float(res_l.diagnostics.p_rmw), 150.0)
@@ -689,7 +698,7 @@ def scan_fixed_point_curve(
     asc_amb = lift_parcel_prepared(
         float(env.T[0]), float(env.R[0]), float(env.p[0]), env, options.pseudo_adiabatic, thermo
     )
-    if asc_amb.status >= 20:
+    if asc_amb.status >= PARCEL_FAILURE_MIN:
         return None
     kopts = options._to_kernel_options()
     p_floor = float(compute_p_floor(es_sst, ev_surf, env, kopts.p_rmw_min, thermo))
@@ -802,7 +811,8 @@ def _prepare_plot(
     sounding = fields._replace(sst=sst_f, msl=msl_f)
     solve = partial(potential_intensity, **sounding.arguments(), thermo=thermo, diagnostics=True)
     res_main = solve(options=options)
-    status = PotentialIntensityStatus(int(np.asarray(res_main.status).item()))
+    status = res_main.status
+    assert isinstance(status, PotentialIntensityStatus)  # plot_sounding solves one column
     multiple = _diagnostics(res_main).multiple_equilibria
     res_alt: PotentialIntensityResult | None = None
     if status == PotentialIntensityStatus.OK_MULTIPLE_EQUILIBRIA or multiple:
@@ -931,8 +941,7 @@ def _is_root(diag: PotentialIntensityDiagnostics) -> bool:
 
 
 def _status_badge_color(status: PotentialIntensityStatus) -> str:
-    code = int(status)
-    return next((color for codes, color in _BADGE_COLORS.items() if code in codes), FIG_NEG_INK)
+    return _BADGE_COLORS.get(status, FIG_NEG_INK)
 
 
 def _plot_axes(fig: Any, ctx: _PlotContext) -> tuple[Any, Any, Any, Any, Any]:
