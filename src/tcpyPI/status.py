@@ -128,6 +128,16 @@ def summarize_status_counts(
     }
 
 
+class LegacyParcelFlag(IntEnum):
+    """v1 IFLAG for CAPE and the entropy solver, which uses only OK and SOLVER_FAILURE."""
+
+    INPUT_REJECTED = 0
+    OK = 1
+    SOLVER_FAILURE = 2
+    MISSING_DATA = 3
+    NO_BUOYANCY = 4
+
+
 class LegacyIFL(IntEnum):
     """Flags returned by the v1-compatible :func:`tcpyPI.legacy.pi`."""
 

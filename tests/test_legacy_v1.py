@@ -20,7 +20,7 @@ from tcpyPI.legacy import (
     solve_temperature_from_entropy,
     utilities,
 )
-from tcpyPI.status import LegacyIFL, map_status_to_legacy_ifl
+from tcpyPI.status import LegacyIFL, LegacyParcelFlag, map_status_to_legacy_ifl
 
 
 def test_legacy_ifl_for_every_pi_status():
@@ -177,17 +177,36 @@ def test_legacy_pi_and_cape_emit_deprecation_warnings_and_preserve_v1_units():
     # Legacy cape() shim (including gross g/kg-as-g/g launch humidity rejection -> IFLAG=0)
     with pytest.deprecated_call(match="deprecated"):
         caped, tob, lnb, iflag = cape(fx.sst, fx.r[0], 1000.0, fx.t, fx.r, p_hpa)
-    assert iflag == 1 and caped > 0.0 and 50.0 <= lnb <= 1000.0 and math.isfinite(tob)
+    assert (
+        iflag == LegacyParcelFlag.OK
+        and caped > 0.0
+        and 50.0 <= lnb <= 1000.0
+        and math.isfinite(tob)
+    )
 
     with pytest.deprecated_call(match="deprecated"):
         cape_bad, tob_bad, lnb_bad, iflag_bad = cape(fx.t[0], 0.5, p_hpa[0], fx.t, fx.r, p_hpa)
-    assert cape_bad == 0.0 and math.isnan(tob_bad) and math.isnan(lnb_bad) and iflag_bad == 0
+    assert (
+        cape_bad == 0.0
+        and math.isnan(tob_bad)
+        and math.isnan(lnb_bad)
+        and iflag_bad == LegacyParcelFlag.INPUT_REJECTED
+    )
 
     # Legacy solve_temperature_from_entropy() shim (hPa entropy offset)
     s_hpa = utilities.entropy_S(300.0, 0.02, 1000.0)
     with pytest.deprecated_call():
         tg, rg, s_flag = solve_temperature_from_entropy(s_hpa, 900.0, 0.02, 290.0)
-    assert s_flag == 1 and 270.0 < tg < 305.0 and rg > 0.0
+    assert s_flag == LegacyParcelFlag.OK and 270.0 < tg < 305.0 and rg > 0.0
+
+
+def test_legacy_cape_has_a_distinct_no_buoyancy_flag():
+    fx = SOUNDING_FIXTURES["example"]
+    with pytest.deprecated_call():
+        work, temp, level, flag = cape(280.0, 0.001, 1000.0, fx.t, fx.r, fx.p / 100.0)
+    assert type(flag) is int and flag == LegacyParcelFlag.NO_BUOYANCY == 4
+    assert work == 0.0 and math.isnan(temp) and math.isnan(level)
+    assert map_status_to_legacy_ifl(PotentialIntensityStatus.ZERO_NO_BUOYANCY) == LegacyIFL.OK
 
 
 def test_legacy_pi_miss_handle_subsurface_above_ptop_and_launch_humidity():

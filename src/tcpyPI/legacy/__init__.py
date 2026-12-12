@@ -21,7 +21,13 @@ from ..analyses import log_decompose_pi, pi_log_decomposition
 from ..constants import ThermoConstants, make_thermo_constants
 from ..parcel import _has_unphysical_supersaturation, lift_parcel_prepared, prepare_sounding
 from ..solvers import solve_saturated_temperature
-from ..status import LegacyIFL, ParcelStatus, PotentialIntensityStatus, map_status_to_legacy_ifl
+from ..status import (
+    LegacyIFL,
+    LegacyParcelFlag,
+    ParcelStatus,
+    PotentialIntensityStatus,
+    map_status_to_legacy_ifl,
+)
 from ..thermodynamics import vapor_pressure
 from ..units import as_float_array
 from . import constants, utilities
@@ -77,8 +83,8 @@ def solve_temperature_from_entropy(
         thermo=thermo,
     )
     if not ok:
-        return float(T_initial), float("nan"), 2
-    return float(tg), float(rg), 1
+        return float(T_initial), math.nan, LegacyParcelFlag.SOLVER_FAILURE.value
+    return float(tg), float(rg), LegacyParcelFlag.OK.value
 
 
 def cape(
@@ -118,6 +124,8 @@ def cape(
     if p_pa.ndim != 1 or t_k.shape != p_pa.shape or r_kg.shape != p_pa.shape:
         raise ValueError("cape() expects matching 1D arrays for T, R, and P.")
 
+    missing = (math.nan, math.nan, math.nan, LegacyParcelFlag.MISSING_DATA.value)
+    rejected = (0.0, math.nan, math.nan, LegacyParcelFlag.INPUT_REJECTED.value)
     empty_log_p = np.empty(0, dtype=np.float64)
     env, prep_code = prepare_sounding(
         p_pa,
@@ -130,16 +138,16 @@ def cape(
         empty_log_p,
         False,
     )
-    if prep_code != 0:
-        if prep_code == int(PotentialIntensityStatus.UNPHYSICAL_INPUT):
-            return 0.0, float("nan"), float("nan"), 0
-        return float("nan"), float("nan"), float("nan"), 3
+    if prep_code != PotentialIntensityStatus.OK:
+        if prep_code == PotentialIntensityStatus.UNPHYSICAL_INPUT:
+            return rejected
+        return missing
 
     tp_f = float(as_float_array(TP))
     rp_f = float(as_float_array(RP))
     pp_pa = float(as_float_array(PP)) * 100.0
     if math.isnan(tp_f) or math.isnan(rp_f) or math.isnan(pp_pa):
-        return float("nan"), float("nan"), float("nan"), 3
+        return missing
     if (
         not (math.isfinite(tp_f) and math.isfinite(rp_f) and math.isfinite(pp_pa))
         or rp_f < 1e-6
@@ -148,10 +156,10 @@ def cape(
         or tp_f >= 400.0
         or pp_pa <= 0.0
     ):
-        return 0.0, float("nan"), float("nan"), 0
+        return rejected
     ev_pub = vapor_pressure(rp_f, pp_pa, thermo)
     if ev_pub >= pp_pa or _has_unphysical_supersaturation(tp_f, rp_f, pp_pa, ev_pub, thermo):
-        return 0.0, float("nan"), float("nan"), 0
+        return rejected
 
     ascent = lift_parcel_prepared(
         tp_f,
@@ -161,15 +169,20 @@ def cape(
         bool(ascent_flag == 1),
         thermo,
     )
-    if ascent.status in (int(ParcelStatus.OK), int(ParcelStatus.TOP_TRUNCATED)):
-        return float(ascent.cape), float(ascent.t_outflow), float(ascent.p_outflow) / 100.0, 1
-    if ascent.status == int(ParcelStatus.NO_BUOYANCY):
-        return 0.0, float("nan"), float("nan"), 4
-    if ascent.status == int(ParcelStatus.MISSING_DATA):
-        return float("nan"), float("nan"), float("nan"), 3
-    if ascent.status == int(ParcelStatus.UNPHYSICAL_INPUT):
-        return 0.0, float("nan"), float("nan"), 0
-    return 0.0, float(env.T[0]), float(env.p[0]) / 100.0, 2
+    if ascent.status in (ParcelStatus.OK, ParcelStatus.TOP_TRUNCATED):
+        return (
+            float(ascent.cape),
+            float(ascent.t_outflow),
+            float(ascent.p_outflow) / 100.0,
+            LegacyParcelFlag.OK.value,
+        )
+    if ascent.status == ParcelStatus.NO_BUOYANCY:
+        return 0.0, math.nan, math.nan, LegacyParcelFlag.NO_BUOYANCY.value
+    if ascent.status == ParcelStatus.MISSING_DATA:
+        return missing
+    if ascent.status == ParcelStatus.UNPHYSICAL_INPUT:
+        return rejected
+    return 0.0, float(env.T[0]), float(env.p[0]) / 100.0, LegacyParcelFlag.SOLVER_FAILURE.value
 
 
 def pi(
